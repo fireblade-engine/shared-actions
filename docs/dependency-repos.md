@@ -77,7 +77,7 @@ git checkout Package.swift               # never commit a filled block
 
 ## Changing the upstream pin
 
-Renovate proposes it. Every Monday it checks the upstream and opens a pull request that changes `upstream.json`:
+Renovate proposes it. Each Renovate run (about hourly) checks the upstream and opens a pull request that changes `upstream.json`:
 - for an untagged upstream, the new commit of the branch;
 - for a tagged one, the new tag.
 
