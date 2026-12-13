@@ -15,20 +15,27 @@ A dependency repo holds only what is specific to its library. Everything else li
 
 | Path | Purpose |
 | :--- | :--- |
-| `.github/workflows/dependency.yml` | Skeleton, copied unchanged from `templates/` |
-| `renovate.json` | Skeleton, copied from `templates/` |
+| `.github/workflows/dependency.yml` | Skeleton, copied from `templates/dependency.yml` |
+| `renovate.json` | Skeleton, copied from `templates/renovate.json` |
+| `.gitignore` | `build/`, `dist/`, `.build/`, `.swiftpm/`, `Package.resolved` |
 | `.github/dependency.json` | Apple platforms whose simulators are tested and devices linked: `{ "applePlatforms": ["ios", "tvos", "visionos"] }` |
 | `upstream.json` | The upstream pin, in exactly one place. Untagged upstream: `{ "repository": "<url>", "branch": "<branch>", "revision": "<40-char sha>" }`. Tagged upstream: `{ "repository": "https://github.com/<owner>/<repo>", "tag": "<tag>" }` (keys in this order) |
-| `Scripts/upstream-version.sh` | Prints the upstream `MAJOR.MINOR[.PATCH]` of the pin (from the tag, or from a version string in a source file) |
+| `Scripts/upstream-version.sh` | Prints only the upstream `MAJOR.MINOR[.PATCH]` of the pin on stdout, without a `v` prefix. It runs first in the release run, on a bare Ubuntu checkout before any compile script, so it reads `upstream.json` and fetches what it needs itself (for example one source file at the pinned revision with `curl`) |
 | `Scripts/compile-apple.sh`, `compile-linux.sh`, `compile-windows.ps1` | One per covered family. The families a repo covers are the compile scripts it has |
-| `Package.swift` | Products and wrapper targets; the binaries block between the markers stays empty on `main` |
+| `Package.swift` | Products, wrapper targets and `platforms: [.macOS(.v15), .iOS(.v18), .tvOS(.v26), .visionOS(.v26)]` (the floors; Apple simulator tests need them). The binaries block between the markers stays empty on `main` |
 | `Sources/`, `Tests/` | Swift wrapper and tests; tests carry their own fixtures |
 | `LICENSES/` | License and notice text of every library packaged; copied into every archive |
 | `README.md` | What the package provides; links to this page |
 
 ### The compile script contract
 
-A compile script writes, for each binary target it produces, `build/<Target>_<Family>/include/` (headers plus a `module.modulemap`) and `build/<Target>_<Family>/<triple>/<one static library>`. The target name is the module name plus the family suffix, for example `CSTBImage_Apple` holding module `CSTBImage`.
+A compile script writes, for each binary target it produces, `build/<Target>_<Family>/include/` (headers plus a `module.modulemap`) and `build/<Target>_<Family>/<triple>/<one static library>`. The target name is the module name plus the family suffix, for example `CSTBImage_Apple` holding module `CSTBImage`. `build/` holds only these target folders; clone upstream and keep CMake scratch elsewhere (for example `.upstream/`, also git-ignored). Triple folder names:
+
+| Family | Triple folders |
+| :--- | :--- |
+| Apple | `arm64-apple-macosx`, `arm64-apple-ios`, `arm64-apple-ios-simulator`, `arm64-apple-tvos`, `arm64-apple-tvos-simulator`, `arm64-apple-xros`, `arm64-apple-xros-simulator` (visionOS is `xros`) |
+| Linux | `x86_64-unknown-linux-gnu` |
+| Windows | `x86_64-unknown-windows-msvc` |
 
 Rules every compile script follows:
 - **Floors:** build at the platform floors: macOS 15, iOS 18, tvOS 26, visionOS 26 (arm64 only, device and `-simulator` triples), Linux x86_64 on Ubuntu 24.04 (glibc 2.39), Windows x86_64 (Windows 10).
@@ -36,12 +43,12 @@ Rules every compile script follows:
 - **C++:** use the platform's Swift C++ standard library (libc++ on Apple, libstdc++ on Linux, the MSVC STL on Windows).
 - **Obtaining upstream:** the script fetches the upstream source (or official binaries) at the pin itself.
 
-The shared audit helper rejects archives above the floors, built with `/MT`, or built with the wrong C++ library.
+The shared audit helper rejects Apple objects whose minimum OS is above the floor, Windows libraries built with `/MT`, and libc++ on Linux or Windows. The Linux and Windows floors come from the runners (Ubuntu 24.04, Windows 10 targets), not from a check.
 
 ## Creating a dependency repo
 
-1. Create a public repo `fireblade-engine/swift-<library>` with a `main` branch.
-2. Copy `templates/dependency.yml` to `.github/workflows/dependency.yml` and `templates/renovate.json` to `renovate.json`. Set both references to the latest shared-actions tag.
+1. Create a public repo `fireblade-engine/swift-<library>` with an initial commit on `main` (a README is enough).
+2. Copy `templates/dependency.yml` to `.github/workflows/dependency.yml` and `templates/renovate.json` to `renovate.json`. Replace the two `@main` references in the workflow and the `#0.0.0` in `renovate.json` with the latest shared-actions tag; change nothing else.
 3. Add `.github/dependency.json` (copy `templates/dependency.json`; empty list if the library has no Apple build).
 4. Add a branch ruleset on `main` that requires the status check `check / result`. Renovate then merges an upstream update only after the check passes, and nobody pushes to `main` directly.
 5. Add the library-specific files from the table above. `Package.swift` starts with:
