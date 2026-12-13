@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - uses: actions/checkout@v4
-        with: { repository: fireblade-engine/shared-actions, ref: main, path: .shared }
+        with: { repository: fireblade-engine/shared-actions, ref: 1.0.1, path: .shared }
       - id: families
         name: Families from the compile scripts present
         run: |
@@ -57,7 +57,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: fireblade-engine/shared-actions/actions/dependency-build@main
+      - uses: fireblade-engine/shared-actions/actions/dependency-build@1.0.1
         with: { family: "${{ matrix.family }}" }
       - uses: actions/upload-artifact@v4
         with: { name: "dist-${{ matrix.family }}", path: dist/*.zip, if-no-files-found: error }
@@ -100,7 +100,7 @@ jobs:
             got=$( (sha256sum "$file" 2>/dev/null || shasum -a 256 "$file") | cut -d' ' -f1)
             [ "$want" = "$got" ] || { echo "checksum mismatch for $file" >&2; exit 1; }
           done
-      - uses: fireblade-engine/shared-actions/actions/dependency-build@main
+      - uses: fireblade-engine/shared-actions/actions/dependency-build@1.0.1
         with: { family: "${{ matrix.family }}", build: "false" }
 
   publish:
@@ -112,7 +112,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
-        with: { repository: fireblade-engine/shared-actions, ref: main, path: .shared }
+        with: { repository: fireblade-engine/shared-actions, ref: 1.0.1, path: .shared }
       - name: Release commit with final URLs, published with its tag
         run: |
           gh release download "$VERSION" -D dist -p '*.zip'
