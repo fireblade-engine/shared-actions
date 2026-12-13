@@ -10,12 +10,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: actionlint
         run: |
-          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
           ./actionlint -color
       - name: shellcheck
         run: |
-          files=$(git ls-files '*.sh')
-          if [ -n "$files" ]; then shellcheck $files; fi
+          git ls-files -z '*.sh' | xargs -0 -r shellcheck
   scripts:
     strategy:
       fail-fast: false
