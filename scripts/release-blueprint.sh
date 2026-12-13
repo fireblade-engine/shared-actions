@@ -6,7 +6,7 @@
 set -euo pipefail
 tag="${1:?usage: release-blueprint.sh <MAJOR.MINOR.PATCH> [--push]}"
 [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "error: '$tag' is not MAJOR.MINOR.PATCH" >&2; exit 1; }
-if [ -n "$(git status --porcelain)" ]; then echo "error: working tree not clean" >&2; exit 1; fi
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then echo "error: working tree has uncommitted changes" >&2; exit 1; fi
 branch="$(git rev-parse --abbrev-ref HEAD)"
 
 git checkout -q --detach
