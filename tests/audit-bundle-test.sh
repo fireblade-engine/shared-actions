@@ -15,6 +15,9 @@ printf 'junk -defaultlib:MSVCRT junk' > build/CFixture_Windows/x86_64-unknown-wi
 expect_pass "a /MD Windows library"
 printf 'junk -defaultlib:LIBCMT junk' > build/CFixture_Windows/x86_64-unknown-windows-msvc/CFixture.lib
 expect_fail "a /MT Windows library"
+# shellcheck disable=SC2016 # literal MSVC-mangled name
+printf 'junk -defaultlib:MSVCRT ?size@?$basic_string@DU?$char_traits@D@__1@std@@ junk' > build/CFixture_Windows/x86_64-unknown-windows-msvc/CFixture.lib
+expect_fail "a libc++ Windows library"
 
 # Linux: libc++ symbols (std::__1) instead of libstdc++.
 reset Linux x86_64-unknown-linux-gnu

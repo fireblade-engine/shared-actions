@@ -56,8 +56,9 @@ runs:
       shell: bash
       working-directory: ${{ inputs.path }}
       run: |
-        platforms=$(jq -r '.applePlatforms[]?' .github/dependency.json 2>/dev/null || true)
-        [ -n "$platforms" ] || { echo "no applePlatforms in .github/dependency.json"; exit 0; }
+        [ -f .github/dependency.json ] || { echo ".github/dependency.json is missing; list the Apple platforms (or [])" >&2; exit 1; }
+        platforms=$(jq -r '.applePlatforms[]' .github/dependency.json)
+        [ -n "$platforms" ] || { echo "applePlatforms is empty: no simulator tests or device links"; exit 0; }
         scheme=$(xcodebuild -list -json | jq -r '.workspace.schemes as $s | ($s | map(select(endswith("-Package"))) | first) // $s[0]')
         for platform in $platforms; do
           case "$platform" in

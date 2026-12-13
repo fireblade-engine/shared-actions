@@ -36,7 +36,7 @@ for lib in build/*/*/*.a build/*/*/*.lib; do
       ;;
     *-windows-*)
       LC_ALL=C grep -aqi 'defaultlib:"\{0,1\}libcmt' "$lib" && fail "$lib uses the static C runtime (LIBCMT); build with /MD"
-      LC_ALL=C grep -aq 'NSt3__1' "$lib" && fail "$lib uses libc++; Swift on Windows uses the MSVC STL"
+      LC_ALL=C grep -aqE 'NSt3__1|__1@std@@' "$lib" && fail "$lib uses libc++; Swift on Windows uses the MSVC STL"
       ;;
     *-linux-*)
       LC_ALL=C grep -aq 'NSt3__1' "$lib" && fail "$lib uses libc++; Swift on Linux uses libstdc++"
