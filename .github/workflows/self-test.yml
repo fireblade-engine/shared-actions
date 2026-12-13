@@ -15,6 +15,8 @@ jobs:
       - name: shellcheck
         run: |
           git ls-files -z '*.sh' | xargs -0 -r shellcheck
+      - name: Renovate preset
+        run: npx --yes --package renovate@45.3.2 renovate-config-validator --strict renovate/dependency-repo.json
   scripts:
     strategy:
       fail-fast: false

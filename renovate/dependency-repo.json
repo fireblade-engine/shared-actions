@@ -1,0 +1,46 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Preset for fireblade-engine dependency repos (swift-<library>): upstream pin updates in upstream.json are automerged after the dependency-check jobs pass, then released from main; blueprint references to shared-actions move together in one pull request.",
+  "extends": ["config:recommended"],
+  "schedule": ["before 6am on monday"],
+  "prCreation": "not-pending",
+  "gitIgnoredAuthors": ["41898282+github-actions[bot]@users.noreply.github.com"],
+  "customManagers": [
+    {
+      "description": "Untagged upstreams: upstream.json pins a commit of a branch.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^upstream\\.json$/"],
+      "matchStrings": ["\"repository\":\\s*\"(?<depName>[^\"]+)\",\\s*\"branch\":\\s*\"(?<currentValue>[^\"]+)\",\\s*\"revision\":\\s*\"(?<currentDigest>[0-9a-f]{40})\""],
+      "datasourceTemplate": "git-refs",
+      "packageNameTemplate": "{{{depName}}}"
+    },
+    {
+      "description": "Tagged upstreams: upstream.json pins a release tag.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^upstream\\.json$/"],
+      "matchStrings": ["\"repository\":\\s*\"https://github\\.com/(?<depName>[^\"]+)\",\\s*\"tag\":\\s*\"(?<currentValue>[^\"]+)\""],
+      "datasourceTemplate": "github-tags"
+    },
+    {
+      "description": "The preset reference in renovate.json (github>fireblade-engine/shared-actions//…#<tag>).",
+      "customType": "regex",
+      "managerFilePatterns": ["/^renovate\\.json$/"],
+      "matchStrings": ["github>(?<depName>fireblade-engine/shared-actions)//renovate/dependency-repo\\.json#(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"],
+      "datasourceTemplate": "github-tags"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Upstream pin updates merge themselves once the required dependency-check jobs pass.",
+      "matchFileNames": ["upstream.json"],
+      "automerge": true,
+      "automergeType": "pr",
+      "platformAutomerge": false
+    },
+    {
+      "description": "One pull request for a blueprint update: the workflow references and the preset reference.",
+      "matchPackageNames": ["fireblade-engine/shared-actions"],
+      "groupName": "shared-actions blueprint"
+    }
+  ]
+}
