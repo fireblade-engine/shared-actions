@@ -5,6 +5,7 @@ on:
 permissions: { contents: read }
 jobs:
   lint:
+    name: Lint workflows, scripts and Renovate preset
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -18,9 +19,14 @@ jobs:
       - name: Renovate preset
         run: npx --yes --package renovate@45.3.2 renovate-config-validator --strict renovate/dependency-repo.json
   scripts:
+    name: "Script self-tests · ${{ matrix.label }}"
     strategy:
       fail-fast: false
-      matrix: { os: [macos-26, ubuntu-24.04, windows-2025] }
+      matrix:
+        include:
+          - { os: macos-26, label: macOS }
+          - { os: ubuntu-24.04, label: Linux }
+          - { os: windows-2025, label: Windows }
     runs-on: ${{ matrix.os }}
     defaults: { run: { shell: bash } }
     steps:
@@ -28,13 +34,14 @@ jobs:
       - name: Self-tests
         run: for t in tests/*-test.sh; do echo "== $t"; bash "$t"; done
   action:
+    name: "Build and test fixture · ${{ matrix.label }}"
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-26, family: apple }
-          - { os: ubuntu-24.04, family: linux }
-          - { os: windows-2025, family: windows }
+          - { os: macos-26, family: apple, label: Apple }
+          - { os: ubuntu-24.04, family: linux, label: Linux }
+          - { os: windows-2025, family: windows, label: Windows }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

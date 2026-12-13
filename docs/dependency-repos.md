@@ -50,7 +50,7 @@ The shared audit helper rejects Apple objects whose minimum OS is above the floo
 1. Create a public repo `fireblade-engine/swift-<library>` with an initial commit on `main` (a README is enough).
 2. Copy `templates/dependency.yml` to `.github/workflows/dependency.yml` and `templates/renovate.json` to `renovate.json`. Replace the two `@main` references in the workflow and the `#0.0.0` in `renovate.json` with the latest shared-actions tag; change nothing else.
 3. Add `.github/dependency.json` (copy `templates/dependency.json`; empty list if the library has no Apple build).
-4. Add a branch ruleset on `main` that requires the status check `check / result`. Renovate then merges an upstream update only after the check passes, and nobody pushes to `main` directly.
+4. Add a branch ruleset on `main` that requires the status check `check / All checks passed`. Renovate then merges an upstream update only after the check passes, and nobody pushes to `main` directly.
 5. Add the library-specific files from the table above. `Package.swift` starts with:
    ```swift
    // BEGIN BINARIES (written by the shared-actions manifest writer; empty on main, filled at release tags)
@@ -58,7 +58,7 @@ The shared audit helper rejects Apple objects whose minimum OS is above the floo
    // END BINARIES
    ```
    Its targets are `binaries + [...]`, and the wrapper target depends on `binaries.map { .target(name: $0.name) }`.
-6. Open a pull request. When `check / result` passes, merge it; the push to `main` releases the first version.
+6. Open a pull request. When `check / All checks passed` passes, merge it; the push to `main` releases the first version.
 
 Renovate (the Mend app) is installed for every org repo. Because `renovate.json` exists from the start, Renovate skips onboarding.
 
@@ -81,7 +81,7 @@ Renovate proposes it. Every Monday before 6 am it checks the upstream and opens 
 - for an untagged upstream, the new commit of the branch;
 - for a tagged one, the new tag.
 
-If `check / result` passes, Renovate merges it, and the merge releases a new version. A failing check leaves the pull request open with the failure visible.
+If `check / All checks passed` passes, Renovate merges it, and the merge releases a new version. A failing check leaves the pull request open with the failure visible.
 
 To run Renovate now, tick the last checkbox ("Check this box to trigger a request for Renovate to run again") in the repo's "Dependency Dashboard" issue. A script can do the same by replacing `- [ ] <!-- manual job -->` with `- [x] <!-- manual job -->` in the issue body via `gh issue edit <n> --body-file <file>`.
 

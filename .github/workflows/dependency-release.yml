@@ -11,6 +11,7 @@ on:
 permissions: { contents: read }
 jobs:
   plan:
+    name: Plan release
     runs-on: ubuntu-24.04
     outputs:
       release: ${{ steps.version.outputs.release }}
@@ -25,9 +26,9 @@ jobs:
         name: Families from the compile scripts present
         run: |
           entries=()
-          [ -f Scripts/compile-apple.sh ] && entries+=('{"family":"apple","os":"macos-26"}')
-          [ -f Scripts/compile-linux.sh ] && entries+=('{"family":"linux","os":"ubuntu-24.04"}')
-          [ -f Scripts/compile-windows.ps1 ] && entries+=('{"family":"windows","os":"windows-2025"}')
+          [ -f Scripts/compile-apple.sh ] && entries+=('{"family":"apple","os":"macos-26","label":"Apple"}')
+          [ -f Scripts/compile-linux.sh ] && entries+=('{"family":"linux","os":"ubuntu-24.04","label":"Linux"}')
+          [ -f Scripts/compile-windows.ps1 ] && entries+=('{"family":"windows","os":"windows-2025","label":"Windows"}')
           [ ${#entries[@]} -gt 0 ] || { echo "no Scripts/compile-<family> script found" >&2; exit 1; }
           echo "matrix={\"include\":[$(IFS=,; echo "${entries[*]}")]}" >> "$GITHUB_OUTPUT"
       - id: version
@@ -47,6 +48,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   build:
+    name: "Build · ${{ matrix.label }}"
     needs: plan
     if: needs.plan.outputs.release == 'true'
     strategy:
@@ -61,6 +63,7 @@ jobs:
         with: { name: "dist-${{ matrix.family }}", path: dist/*.zip, if-no-files-found: error }
 
   draft:
+    name: Create draft release
     needs: [plan, build]
     runs-on: ubuntu-24.04
     permissions: { contents: write }
@@ -78,6 +81,7 @@ jobs:
             --notes "Packages upstream $pin (source commit ${GITHUB_SHA})."
 
   test:
+    name: "Test draft archives · ${{ matrix.label }}"
     needs: [plan, draft]
     permissions: { contents: write }  # only tokens with write access can see draft releases
     strategy:
@@ -100,6 +104,7 @@ jobs:
         with: { family: "${{ matrix.family }}", build: "false" }
 
   publish:
+    name: Publish release
     needs: [plan, test]
     runs-on: ubuntu-24.04
     permissions: { contents: write }
@@ -123,6 +128,7 @@ jobs:
           echo "Published $VERSION at $sha"
 
   verify:
+    name: "Verify published release · ${{ matrix.label }}"
     needs: [plan, publish]
     strategy:
       fail-fast: false
@@ -140,6 +146,7 @@ jobs:
           cd published && swift build && swift test
 
   report:
+    name: Report failure
     needs: [plan, build, draft, test, publish, verify]
     if: failure()
     runs-on: ubuntu-24.04
