@@ -79,6 +79,7 @@ jobs:
 
   test:
     needs: [plan, draft]
+    permissions: { contents: write }  # only tokens with write access can see draft releases
     strategy:
       fail-fast: true
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -116,7 +117,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -q -am "Release $VERSION"
           sha=$(git rev-parse HEAD)
-          git push -q origin "HEAD:refs/heads/release/$VERSION"
+          git push -q -f origin "HEAD:refs/heads/release/$VERSION"  # replaces a leftover of a failed run
           gh release edit "$VERSION" --draft=false --target "$sha" --tag "$VERSION"
           git push -q origin --delete "release/$VERSION"
           echo "Published $VERSION at $sha"
@@ -140,13 +141,19 @@ jobs:
 
   report:
     needs: [plan, build, draft, test, publish, verify]
-    if: failure() && needs.plan.outputs.release == 'true'
+    if: failure()
     runs-on: ubuntu-24.04
     permissions: { contents: write, issues: write }
     env: { GH_TOKEN: "${{ github.token }}", VERSION: "${{ needs.plan.outputs.version }}" }
     steps:
       - name: Delete an unpublished draft and open an issue
         run: |
+          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" --delete "release/$VERSION" 2>/dev/null || true
+          if [ -z "$VERSION" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "Release planning failed" \
+              --body "Version planning failed for ${GITHUB_SHA} (for example the upstream version script, or a 100th release of one upstream version). Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            exit 0
+          fi
           state=$(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft' 2>/dev/null || echo none)
           if [ "$state" = true ]; then gh release delete "$VERSION" --repo "$GITHUB_REPOSITORY" --yes; fi
           if [ "$state" = false ]; then what="Release $VERSION was published, but its anonymous check failed; the fix is a new release."; else what="Release $VERSION failed before publishing; nothing was published."; fi
