@@ -20,23 +20,23 @@ block() { sed -n '/^\/\/ BEGIN BINARIES/,/^\/\/ END BINARIES/p' Package.swift; }
 check() { if [ "$(block)" != "$2" ]; then echo "FAIL: $1"; diff <(block) <(echo "$2"); exit 1; fi; }
 
 mkdir dist
-printf a > dist/CFixture_Apple.zip; printf b > dist/CFixture_Linux.zip; printf c > dist/CFixture_Windows.zip
+printf a > dist/CFixture_Apple.artifactbundle.zip; printf b > dist/CFixture_Linux.artifactbundle.zip; printf c > dist/CFixture_Windows.artifactbundle.zip
 sum() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
-sa="$(sum dist/CFixture_Apple.zip)"; sl="$(sum dist/CFixture_Linux.zip)"; sw="$(sum dist/CFixture_Windows.zip)"
+sa="$(sum dist/CFixture_Apple.artifactbundle.zip)"; sl="$(sum dist/CFixture_Linux.artifactbundle.zip)"; sw="$(sum dist/CFixture_Windows.artifactbundle.zip)"
 
 manifest; "$root/scripts/write-binaries.sh" path
 check "path mode" '// BEGIN BINARIES (written by the shared-actions manifest writer; empty on main, filled at release tags)
 #if os(macOS)
 let binaries: [Target] = [
-    .binaryTarget(name: "CFixture_Apple", path: "dist/CFixture_Apple.zip"),
+    .binaryTarget(name: "CFixture_Apple", path: "dist/CFixture_Apple.artifactbundle.zip"),
 ]
 #elseif os(Linux)
 let binaries: [Target] = [
-    .binaryTarget(name: "CFixture_Linux", path: "dist/CFixture_Linux.zip"),
+    .binaryTarget(name: "CFixture_Linux", path: "dist/CFixture_Linux.artifactbundle.zip"),
 ]
 #elseif os(Windows)
 let binaries: [Target] = [
-    .binaryTarget(name: "CFixture_Windows", path: "dist/CFixture_Windows.zip"),
+    .binaryTarget(name: "CFixture_Windows", path: "dist/CFixture_Windows.artifactbundle.zip"),
 ]
 #else
 let binaries: [Target] = []
@@ -47,34 +47,34 @@ manifest; "$root/scripts/write-binaries.sh" url https://example.com/r/1.0.0
 check "url mode" "// BEGIN BINARIES (written by the shared-actions manifest writer; empty on main, filled at release tags)
 #if os(macOS)
 let binaries: [Target] = [
-    .binaryTarget(name: \"CFixture_Apple\", url: \"https://example.com/r/1.0.0/CFixture_Apple.zip\", checksum: \"$sa\"),
+    .binaryTarget(name: \"CFixture_Apple\", url: \"https://example.com/r/1.0.0/CFixture_Apple.artifactbundle.zip\", checksum: \"$sa\"),
 ]
 #elseif os(Linux)
 let binaries: [Target] = [
-    .binaryTarget(name: \"CFixture_Linux\", url: \"https://example.com/r/1.0.0/CFixture_Linux.zip\", checksum: \"$sl\"),
+    .binaryTarget(name: \"CFixture_Linux\", url: \"https://example.com/r/1.0.0/CFixture_Linux.artifactbundle.zip\", checksum: \"$sl\"),
 ]
 #elseif os(Windows)
 let binaries: [Target] = [
-    .binaryTarget(name: \"CFixture_Windows\", url: \"https://example.com/r/1.0.0/CFixture_Windows.zip\", checksum: \"$sw\"),
+    .binaryTarget(name: \"CFixture_Windows\", url: \"https://example.com/r/1.0.0/CFixture_Windows.artifactbundle.zip\", checksum: \"$sw\"),
 ]
 #else
 let binaries: [Target] = []
 #endif
 // END BINARIES"
 
-rm dist/CFixture_Apple.zip dist/CFixture_Windows.zip
+rm dist/CFixture_Apple.artifactbundle.zip dist/CFixture_Windows.artifactbundle.zip
 manifest; "$root/scripts/write-binaries.sh" path
 check "one family" '// BEGIN BINARIES (written by the shared-actions manifest writer; empty on main, filled at release tags)
 #if os(Linux)
 let binaries: [Target] = [
-    .binaryTarget(name: "CFixture_Linux", path: "dist/CFixture_Linux.zip"),
+    .binaryTarget(name: "CFixture_Linux", path: "dist/CFixture_Linux.artifactbundle.zip"),
 ]
 #else
 let binaries: [Target] = []
 #endif
 // END BINARIES'
 
-rm dist/*.zip; printf x > dist/CFixture_Plan9.zip
+rm dist/*.zip; printf x > dist/CFixture_Plan9.artifactbundle.zip
 manifest
 if "$root/scripts/write-binaries.sh" path 2>/dev/null; then echo "FAIL: accepted an unknown family"; exit 1; fi
 if ! grep -q '^// END BINARIES$' Package.swift || ! grep -q '^let package' Package.swift; then echo "FAIL: manifest damaged"; exit 1; fi

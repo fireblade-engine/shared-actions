@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rewrites the binaries block of ./Package.swift (between "// BEGIN BINARIES" and "// END BINARIES")
-# from the archives in dist/: one binaryTarget per dist/<Target>_<Family>.zip, grouped into one
+# from the archives in dist/: one binaryTarget per dist/<Target>_<Family>.artifactbundle.zip, grouped into one
 # `#if os(...)` branch per family, so a host only declares (and SwiftPM only downloads) its own family.
 #   write-binaries.sh path             -> binaryTarget(path: "dist/<file>")   (tests, local builds)
 #   write-binaries.sh url <base-url>   -> binaryTarget(url: "<base-url>/<file>", checksum: <sha256>)  (release commits)
@@ -25,22 +25,22 @@ host_condition() {
 
 for file in dist/*.zip; do
   [ -f "$file" ] || continue
-  family="${file##*_}"; family="${family%.zip}"
+  family="${file##*_}"; family="${family%.artifactbundle.zip}"
   host_condition "$family" >/dev/null || { echo "error: $file: unknown platform family '$family'" >&2; exit 1; }
 done
 block="$(mktemp)"; trap 'rm -f "$block"' EXIT
 head -n1 < <(grep '^// BEGIN BINARIES' Package.swift) > "$block"
 keyword='#if'
 for family in Apple Linux Windows; do
-  files=(dist/*_"$family".zip)
+  files=(dist/*_"$family".artifactbundle.zip)
   [ -f "${files[0]}" ] || continue
   printf '%s %s\nlet binaries: [Target] = [\n' "$keyword" "$(host_condition "$family")" >> "$block"
   for file in "${files[@]}"; do
-    target="$(basename "$file" .zip)"
+    target="$(basename "$file" .artifactbundle.zip)"
     if [ "$mode" = path ]; then
       printf '    .binaryTarget(name: "%s", path: "%s"),\n' "$target" "$file" >> "$block"
     else
-      printf '    .binaryTarget(name: "%s", url: "%s/%s.zip", checksum: "%s"),\n' "$target" "$base" "$target" "$(sha256 "$file")" >> "$block"
+      printf '    .binaryTarget(name: "%s", url: "%s/%s.artifactbundle.zip", checksum: "%s"),\n' "$target" "$base" "$target" "$(sha256 "$file")" >> "$block"
     fi
   done
   echo ']' >> "$block"

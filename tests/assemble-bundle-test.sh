@@ -13,8 +13,8 @@ echo 'MIT' > LICENSES/fixture.txt
 
 "$root/scripts/assemble-bundle.sh"
 
-test -f dist/CFixture_Apple.zip || { echo "FAIL: no dist/CFixture_Apple.zip"; exit 1; }
-mkdir unpacked && (cd unpacked && cmake -E tar xf ../dist/CFixture_Apple.zip)
+test -f dist/CFixture_Apple.artifactbundle.zip || { echo "FAIL: no dist/CFixture_Apple.artifactbundle.zip"; exit 1; }
+mkdir unpacked && (cd unpacked && cmake -E tar xf ../dist/CFixture_Apple.artifactbundle.zip)
 b=unpacked/CFixture_Apple.artifactbundle
 for f in info.json include/module.modulemap include/fixture.h LICENSES/fixture.txt \
          lib/arm64-apple-macosx/libCFixture.a lib/arm64-apple-ios/libCFixture.a; do
