@@ -116,7 +116,7 @@ Use STBImage (`Dependencies/STBImage` → `swift-stbimage`) as the worked exampl
 
 1. **Baseline:** capture the Examples scenes that use the library, with `make run-example scene=<Name> args="--headless --lockstep --max-frames 120 --capture-frame 60"`.
 2. **Dependency:** in `Package.swift`, replace `.package(path: "Dependencies/<Library>")` with `.package(url: "https://github.com/fireblade-engine/swift-<library>.git", exact: "<version>")`. Change every `.product(name: "<Product>", package: "<Library>")` to `package: "swift-<library>"`; product names stay.
-3. **Lockfiles:** re-resolve them (root, `Fireforge/`, `Firestorm/`, `Performance/`, `Fireblade/Tools/`) through the usual `make` targets. Then run `make build`, the library users' tests, `make test-fireforge` and the Sandbox.
+3. **Lockfiles:** builds default to `--disable-automatic-resolution`, so run `make build OFFLINE=0` once (root lockfile), `make build-fireforge-host OFFLINE=0` (Fireforge), and `swift package resolve` in `Firestorm/` and `Performance/`. Then run `make build`, the library users' tests, `make test-fireforge` and the Sandbox.
 4. **Remove the in-repo package:** delete the vendor submodule and its `.gitmodules` entry, delete `Dependencies/<Library>`, and remove its entry in `Scripts/setup-submodules.sh`.
 5. **Remaining references:** `git grep Dependencies/<Library>` may only list append-only history: decision records, `Documentation/Archive/`, `conductor/`, and the specs of completed features.
 6. **Compare captures:** re-capture the scenes and compare them with `image-compare` against the baseline.
