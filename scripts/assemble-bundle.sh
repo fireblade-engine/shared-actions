@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Turns each build/<target>/ written by a repo's compile script into dist/<target>.zip, an SE-0482
+# Turns each build/<target>/ written by a repo's compile script into dist/<target>.artifactbundle.zip, an SE-0482
 # static-library artifact bundle. Layout read: build/<target>/include/ (headers + module.modulemap)
 # and build/<target>/<triple>/<one static library>. The repo's LICENSES/ is copied into every bundle.
 # Runs from the dependency repo root, in bash on macOS, Linux and Windows (Git Bash); zips with cmake.
@@ -31,8 +31,8 @@ for target_dir in build/*/; do
   [ ${#variants[@]} -gt 0 ] || { echo "error: $target has no triple folders" >&2; exit 1; }
   joined="$(IFS=,; echo "${variants[*]}")"
   printf '{"schemaVersion":"1.0","artifacts":{"%s":{"version":"1.0.0","type":"staticLibrary","variants":[%s]}}}\n' "$target" "$joined" > "$bundle/info.json"
-  rm -f "dist/$target.zip"
-  (cd "$staging" && cmake -E tar cf "$OLDPWD/dist/$target.zip" --format=zip "$target.artifactbundle")
+  rm -f "dist/$target.artifactbundle.zip"
+  (cd "$staging" && cmake -E tar cf "$OLDPWD/dist/$target.artifactbundle.zip" --format=zip "$target.artifactbundle")
   rm -rf "$staging"
-  echo "assembled dist/$target.zip (${#variants[@]} variants)"
+  echo "assembled dist/$target.artifactbundle.zip (${#variants[@]} variants)"
 done
