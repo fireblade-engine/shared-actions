@@ -11,7 +11,7 @@ major="${BASH_REMATCH[1]}"; minor="${BASH_REMATCH[2]}"; upatch="${BASH_REMATCH[4
 highest=-1
 while IFS= read -r tag || [ -n "$tag" ]; do
   [[ "$tag" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || continue
-  [ "${BASH_REMATCH[1]}" = "$major" ] && [ "${BASH_REMATCH[2]}" = "$minor" ] || continue
+  if [ "${BASH_REMATCH[1]}" != "$major" ] || [ "${BASH_REMATCH[2]}" != "$minor" ]; then continue; fi
   patch="${BASH_REMATCH[3]}"
   [ $((patch / 100)) -eq "$upatch" ] || continue
   revision=$((patch % 100))

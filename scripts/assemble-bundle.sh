@@ -5,7 +5,7 @@
 # Runs from the dependency repo root, in bash on macOS, Linux and Windows (Git Bash); zips with cmake.
 set -euo pipefail
 
-[ -d LICENSES ] && [ -n "$(ls -A LICENSES)" ] || { echo "error: LICENSES/ is missing or empty" >&2; exit 1; }
+if [ ! -d LICENSES ] || [ -z "$(ls -A LICENSES)" ]; then echo "error: LICENSES/ is missing or empty" >&2; exit 1; fi
 [ -d build ] || { echo "error: build/ is missing; run the compile script first" >&2; exit 1; }
 mkdir -p dist
 
