@@ -1,0 +1,75 @@
+name: dependency-build
+description: >-
+  Builds one platform family of a dependency repo (the repo's compile script, then the shared assemble and
+  audit helpers) and tests the archives in dist/ through a path-mode binaries block: swift test on the
+  desktop system, and on macOS xcodebuild test in the simulators and a linked build for the devices of the
+  Apple platforms listed in .github/dependency.json. With build: false it only tests archives already in dist/.
+inputs:
+  family:
+    description: apple, linux or windows; must match the runner's host system.
+    required: true
+  build:
+    description: "'true' compiles, assembles and audits into dist/; 'false' tests the archives already in dist/."
+    required: false
+    default: "true"
+  path:
+    description: The dependency repo root, relative to the workspace.
+    required: false
+    default: "."
+runs:
+  using: composite
+  steps:
+    - name: Install Swift
+      if: inputs.family != 'apple'
+      uses: compnerd/gha-setup-swift@v0.5.1
+      with:
+        swift-version: swift-6.4.3-release
+        swift-build: 6.4.3-RELEASE
+    - name: Compile
+      if: inputs.build == 'true'
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      run: |
+        case "${{ inputs.family }}" in
+          apple) bash Scripts/compile-apple.sh ;;
+          linux) bash Scripts/compile-linux.sh ;;
+          windows) pwsh -NoProfile -File Scripts/compile-windows.ps1 ;;
+          *) echo "unknown family '${{ inputs.family }}'" >&2; exit 1 ;;
+        esac
+    - name: Assemble and audit
+      if: inputs.build == 'true'
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      run: |
+        bash "$GITHUB_ACTION_PATH/../../scripts/audit-bundle.sh"
+        bash "$GITHUB_ACTION_PATH/../../scripts/assemble-bundle.sh"
+    - name: Write a path-mode binaries block
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      run: bash "$GITHUB_ACTION_PATH/../../scripts/write-binaries.sh" path
+    - name: Test on the host system
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      run: swift test
+    - name: Test in Apple simulators and link for Apple devices
+      if: inputs.family == 'apple'
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      run: |
+        platforms=$(jq -r '.applePlatforms[]?' .github/dependency.json 2>/dev/null || true)
+        [ -n "$platforms" ] || { echo "no applePlatforms in .github/dependency.json"; exit 0; }
+        scheme=$(xcodebuild -list -json | jq -r '.workspace.schemes as $s | ($s | map(select(endswith("-Package"))) | first) // $s[0]')
+        for platform in $platforms; do
+          case "$platform" in
+            ios) os=iOS runtime=iOS ;;
+            tvos) os=tvOS runtime=tvOS ;;
+            visionos) os=visionOS runtime=xrOS ;;
+            *) echo "unknown Apple platform '$platform'" >&2; exit 1 ;;
+          esac
+          id=$(xcrun simctl list devices available -j | jq -r --arg r "$runtime" '[.devices | to_entries[] | select(.key | test("SimRuntime\\." + $r + "-")) | .value[]] | last | .udid // empty')
+          [ -n "$id" ] || { echo "no $os simulator on this runner" >&2; exit 1; }
+          echo "== $os simulator $id"
+          xcodebuild test -scheme "$scheme" -destination "id=$id" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet
+          echo "== $os device (link only)"
+          xcodebuild build-for-testing -scheme "$scheme" -destination "generic/platform=$os" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet
+        done
