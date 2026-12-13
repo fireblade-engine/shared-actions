@@ -1,0 +1,4 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>fireblade-engine/shared-actions//renovate/dependency-repo.json#0.0.0"]
+}

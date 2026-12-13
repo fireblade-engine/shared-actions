@@ -31,3 +31,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: fireblade-engine/shared-actions/actions/dependency-build@main
         with: { family: "${{ matrix.family }}" }
+  result:
+    # One stable check name for the main ruleset: "check / result".
+    needs: build
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - run: test "${{ needs.build.result }}" = success
