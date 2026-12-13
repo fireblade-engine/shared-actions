@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Turns each build/<target>/ written by a repo's compile script into dist/<target>.zip, an SE-0482
+# static-library artifact bundle. Layout read: build/<target>/include/ (headers + module.modulemap)
+# and build/<target>/<triple>/<one static library>. The repo's LICENSES/ is copied into every bundle.
+# Runs from the dependency repo root, in bash on macOS, Linux and Windows (Git Bash); zips with cmake.
+set -euo pipefail
+
+if [ ! -d LICENSES ] || [ -z "$(ls -A LICENSES)" ]; then echo "error: LICENSES/ is missing or empty" >&2; exit 1; fi
+[ -d build ] || { echo "error: build/ is missing; run the compile script first" >&2; exit 1; }
+mkdir -p dist
+
+for target_dir in build/*/; do
+  target="$(basename "$target_dir")"
+  [ -f "$target_dir/include/module.modulemap" ] || { echo "error: $target has no include/module.modulemap" >&2; exit 1; }
+  staging="$(mktemp -d)"
+  bundle="$staging/$target.artifactbundle"
+  mkdir -p "$bundle/lib"
+  cp -R "$target_dir/include" "$bundle/include"
+  cp -R LICENSES "$bundle/LICENSES"
+  variants=()
+  for triple_dir in "$target_dir"*/; do
+    triple="$(basename "$triple_dir")"
+    [ "$triple" = include ] && continue
+    lib=""
+    for candidate in "$triple_dir"*.a "$triple_dir"*.lib; do [ -f "$candidate" ] && lib="$candidate"; done
+    [ -n "$lib" ] || { echo "error: $target/$triple has no static library" >&2; exit 1; }
+    mkdir -p "$bundle/lib/$triple"
+    cp "$lib" "$bundle/lib/$triple/"
+    variants+=("{\"path\":\"lib/$triple/$(basename "$lib")\",\"supportedTriples\":[\"$triple\"],\"staticLibraryMetadata\":{\"headerPaths\":[\"include\"],\"moduleMapPath\":\"include/module.modulemap\"}}")
+  done
+  [ ${#variants[@]} -gt 0 ] || { echo "error: $target has no triple folders" >&2; exit 1; }
+  joined="$(IFS=,; echo "${variants[*]}")"
+  printf '{"schemaVersion":"1.0","artifacts":{"%s":{"version":"1.0.0","type":"staticLibrary","variants":[%s]}}}\n' "$target" "$joined" > "$bundle/info.json"
+  rm -f "dist/$target.zip"
+  (cd "$staging" && cmake -E tar cf "$OLDPWD/dist/$target.zip" --format=zip "$target.artifactbundle")
+  rm -rf "$staging"
+  echo "assembled dist/$target.zip (${#variants[@]} variants)"
+done

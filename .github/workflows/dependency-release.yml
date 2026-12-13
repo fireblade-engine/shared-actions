@@ -1,0 +1,168 @@
+name: dependency-release
+# Release run of a dependency repo, called on every push to main (Markdown and docs/ excepted) with
+# job-level concurrency in the caller, so one release run per repo at a time. It releases exactly the
+# pushed commit: build every family, compute the version, upload the archives to a draft release, test
+# the archives downloaded from that draft, then publish the draft with its tag on a release commit whose
+# manifest points at the final asset URLs (that commit lives only under the tag, never on main), and
+# finally resolve, build and test the tag anonymously. A failure before publishing deletes the draft and
+# opens an issue; nothing is published.
+on:
+  workflow_call: {}
+permissions: { contents: read }
+jobs:
+  plan:
+    name: Plan release
+    runs-on: ubuntu-24.04
+    outputs:
+      release: ${{ steps.version.outputs.release }}
+      version: ${{ steps.version.outputs.version }}
+      matrix: ${{ steps.families.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/checkout@v4
+        with: { repository: fireblade-engine/shared-actions, ref: main, path: .shared }
+      - id: families
+        name: Families from the compile scripts present
+        run: |
+          entries=()
+          [ -f Scripts/compile-apple.sh ] && entries+=('{"family":"apple","os":"macos-26","label":"Apple"}')
+          [ -f Scripts/compile-linux.sh ] && entries+=('{"family":"linux","os":"ubuntu-24.04","label":"Linux"}')
+          [ -f Scripts/compile-windows.ps1 ] && entries+=('{"family":"windows","os":"windows-2025","label":"Windows"}')
+          [ ${#entries[@]} -gt 0 ] || { echo "no Scripts/compile-<family> script found" >&2; exit 1; }
+          echo "matrix={\"include\":[$(IFS=,; echo "${entries[*]}")]}" >> "$GITHUB_OUTPUT"
+      - id: version
+        name: Already released? Next version
+        run: |
+          tags=$(git tag -l | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' || true)
+          latest=$(printf '%s\n' "$tags" | sort -V | tail -1)
+          # A release commit's parent is the source it released; equal trees mean nothing new to release.
+          if [ -n "$latest" ] && [ "$(git rev-parse "HEAD^{tree}")" = "$(git rev-parse "$latest^^{tree}")" ]; then
+            echo "Source of $latest is unchanged; nothing to release."
+            echo "release=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          upstream=$(bash Scripts/upstream-version.sh)
+          version=$(bash .shared/scripts/next-version.sh "$upstream" <<<"$tags")
+          echo "Upstream $upstream -> release $version"
+          echo "release=true" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: "Build · ${{ matrix.label }}"
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
+    strategy:
+      fail-fast: true
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: fireblade-engine/shared-actions/actions/dependency-build@main
+        with: { family: "${{ matrix.family }}" }
+      - uses: actions/upload-artifact@v4
+        with: { name: "dist-${{ matrix.family }}", path: dist/*.zip, if-no-files-found: error }
+
+  draft:
+    name: Create draft release
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    env: { GH_TOKEN: "${{ github.token }}", VERSION: "${{ needs.plan.outputs.version }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: dist-*, path: dist, merge-multiple: true }
+      - name: Create the draft release with archives and checksums
+        run: |
+          gh release delete "$VERSION" --yes 2>/dev/null || true   # a leftover draft of a failed run
+          (cd dist && for f in *.zip; do sha256sum "$f" > "$f.sha256"; done)
+          pin=$(jq -r '"\(.repository) @ \(.revision // .tag)"' upstream.json)
+          gh release create "$VERSION" dist/*.zip dist/*.sha256 --draft --title "$VERSION" \
+            --notes "Packages upstream $pin (source commit ${GITHUB_SHA})."
+
+  test:
+    name: "Test draft archives · ${{ matrix.label }}"
+    needs: [plan, draft]
+    permissions: { contents: write }  # only tokens with write access can see draft releases
+    strategy:
+      fail-fast: true
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    env: { GH_TOKEN: "${{ github.token }}", VERSION: "${{ needs.plan.outputs.version }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the archives from the draft and verify their checksums
+        shell: bash
+        run: |
+          gh release download "$VERSION" -D dist -p '*.zip' -p '*.sha256'
+          cd dist && for f in *.sha256; do
+            want=$(cut -d' ' -f1 "$f"); file="${f%.sha256}"
+            got=$( (sha256sum "$file" 2>/dev/null || shasum -a 256 "$file") | cut -d' ' -f1)
+            [ "$want" = "$got" ] || { echo "checksum mismatch for $file" >&2; exit 1; }
+          done
+      - uses: fireblade-engine/shared-actions/actions/dependency-build@main
+        with: { family: "${{ matrix.family }}", build: "false" }
+
+  publish:
+    name: Publish release
+    needs: [plan, test]
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    env: { GH_TOKEN: "${{ github.token }}", VERSION: "${{ needs.plan.outputs.version }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: fireblade-engine/shared-actions, ref: main, path: .shared }
+      - name: Release commit with final URLs, published with its tag
+        run: |
+          gh release download "$VERSION" -D dist -p '*.zip'
+          bash .shared/scripts/write-binaries.sh url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${VERSION}"
+          rm -rf .shared dist
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -am "Release $VERSION"
+          sha=$(git rev-parse HEAD)
+          git push -q -f origin "HEAD:refs/heads/release/$VERSION"  # replaces a leftover of a failed run
+          gh release edit "$VERSION" --draft=false --target "$sha" --tag "$VERSION"
+          git push -q origin --delete "release/$VERSION"
+          echo "Published $VERSION at $sha"
+
+  verify:
+    name: "Verify published release · ${{ matrix.label }}"
+    needs: [plan, publish]
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Install Swift
+        if: matrix.family != 'apple'
+        uses: compnerd/gha-setup-swift@v0.5.1
+        with: { swift-version: swift-6.4.3-release, swift-build: 6.4.3-RELEASE }
+      - name: Resolve, build and test the published tag without credentials
+        shell: bash
+        run: |
+          git clone -q --depth 1 --branch "${{ needs.plan.outputs.version }}" "https://github.com/${GITHUB_REPOSITORY}.git" published
+          cd published && swift build && swift test
+
+  report:
+    name: Report failure
+    needs: [plan, build, draft, test, publish, verify]
+    if: failure()
+    runs-on: ubuntu-24.04
+    permissions: { contents: write, issues: write }
+    env: { GH_TOKEN: "${{ github.token }}", VERSION: "${{ needs.plan.outputs.version }}" }
+    steps:
+      - name: Delete an unpublished draft and open an issue
+        run: |
+          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" --delete "release/$VERSION" 2>/dev/null || true
+          if [ -z "$VERSION" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "Release planning failed" \
+              --body "Version planning failed for ${GITHUB_SHA} (for example the upstream version script, or a 100th release of one upstream version). Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            exit 0
+          fi
+          state=$(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft' 2>/dev/null || echo none)
+          if [ "$state" = true ]; then gh release delete "$VERSION" --repo "$GITHUB_REPOSITORY" --yes; fi
+          if [ "$state" = false ]; then what="Release $VERSION was published, but its anonymous check failed; the fix is a new release."; else what="Release $VERSION failed before publishing; nothing was published."; fi
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "Release $VERSION failed" \
+            --body "$what Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"

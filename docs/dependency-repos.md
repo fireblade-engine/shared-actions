@@ -1,0 +1,124 @@
+# Dependency repos
+
+Every third-party C/C++ library the Fireblade engine uses comes from its own public repo in the fireblade-engine org, built to this blueprint. Consumers declare it with `.package(url:exact:)`, and SwiftPM downloads a prebuilt archive for the host's platform family only; no consumer compiles the library's source.
+
+A dependency repo holds only what is specific to its library. Everything else lives here in `shared-actions` and is referenced at a release tag:
+- the reusable check and release workflows;
+- the `dependency-build` action with the bundle helpers and the manifest writer;
+- the Renovate preset.
+
+## Naming
+
+`swift-<library>`, the library name in lowercase, like the official Swift package repos (`swift-stbimage`). Product and module names are the ones consumers already import (`STBImage`).
+
+## What a dependency repo contains
+
+| Path | Purpose |
+| :--- | :--- |
+| `.github/workflows/dependency.yml` | Skeleton, copied from `templates/dependency.yml` |
+| `renovate.json` | Skeleton, copied from `templates/renovate.json` |
+| `.gitignore` | `build/`, `dist/`, `.build/`, `.swiftpm/`, `Package.resolved` |
+| `.github/dependency.json` | Apple platforms whose simulators are tested and devices linked: `{ "applePlatforms": ["ios", "tvos", "visionos"] }` |
+| `upstream.json` | The upstream pin, in exactly one place. Untagged upstream: `{ "repository": "<url>", "branch": "<branch>", "revision": "<40-char sha>" }`. Tagged upstream: `{ "repository": "https://github.com/<owner>/<repo>", "tag": "<tag>" }` (keys in this order) |
+| `Scripts/upstream-version.sh` | Prints only the upstream `MAJOR.MINOR[.PATCH]` of the pin on stdout, without a `v` prefix. It runs first in the release run, on a bare Ubuntu checkout before any compile script, so it reads `upstream.json` and fetches what it needs itself (for example one source file at the pinned revision with `curl`) |
+| `Scripts/compile-apple.sh`, `compile-linux.sh`, `compile-windows.ps1` | One per covered family. The families a repo covers are the compile scripts it has |
+| `Package.swift` | Products, wrapper targets and `platforms: [.macOS(.v15), .iOS(.v18), .tvOS(.v26), .visionOS(.v26)]` (the floors; Apple simulator tests need them). The binaries block between the markers stays empty on `main` |
+| `Sources/`, `Tests/` | Swift wrapper and tests; tests carry their own fixtures |
+| `LICENSES/` | License and notice text of every library packaged; copied into every archive |
+| `README.md` | What the package provides; links to this page |
+
+### The compile script contract
+
+A compile script writes, for each binary target it produces, `build/<Target>_<Family>/include/` (headers plus a `module.modulemap`) and `build/<Target>_<Family>/<triple>/<one static library>`. The target name is the module name plus the family suffix, for example `CSTBImage_Apple` holding module `CSTBImage`. `build/` holds only these target folders; clone upstream and keep CMake scratch elsewhere (for example `.upstream/`, also git-ignored). Triple folder names:
+
+| Family | Triple folders |
+| :--- | :--- |
+| Apple | `arm64-apple-macosx`, `arm64-apple-ios`, `arm64-apple-ios-simulator`, `arm64-apple-tvos`, `arm64-apple-tvos-simulator`, `arm64-apple-xros`, `arm64-apple-xros-simulator` (visionOS is `xros`) |
+| Linux | `x86_64-unknown-linux-gnu` |
+| Windows | `x86_64-unknown-windows-msvc` |
+
+Rules every compile script follows:
+- **Floors:** build at the platform floors: macOS 15, iOS 18, tvOS 26, visionOS 26 (arm64 only, device and `-simulator` triples), Linux x86_64 on Ubuntu 24.04 (glibc 2.39), Windows x86_64 (Windows 10).
+- **Windows C runtime:** use the DLL C runtime (`-fms-runtime-lib=dll`, i.e. `/MD`).
+- **C++:** use the platform's Swift C++ standard library (libc++ on Apple, libstdc++ on Linux, the MSVC STL on Windows).
+- **Obtaining upstream:** the script fetches the upstream source (or official binaries) at the pin itself.
+
+The shared audit helper rejects Apple objects whose minimum OS is above the floor, Windows libraries built with `/MT`, and libc++ on Linux or Windows. The Linux and Windows floors come from the runners (Ubuntu 24.04, Windows 10 targets), not from a check.
+
+## Creating a dependency repo
+
+1. Create a public repo `fireblade-engine/swift-<library>` with an initial commit on `main` (a README is enough).
+2. Copy `templates/dependency.yml` to `.github/workflows/dependency.yml` and `templates/renovate.json` to `renovate.json`. Replace the two `@main` references in the workflow and the `#0.0.0` in `renovate.json` with the latest shared-actions tag; change nothing else.
+3. Add `.github/dependency.json` (copy `templates/dependency.json`; empty list if the library has no Apple build).
+4. Add a branch ruleset on `main` that requires the status check `check / All checks passed`. Renovate then merges an upstream update only after the check passes, and nobody pushes to `main` directly.
+5. Add the library-specific files from the table above. `Package.swift` starts with:
+   ```swift
+   // BEGIN BINARIES (written by the shared-actions manifest writer; empty on main, filled at release tags)
+   let binaries: [Target] = []
+   // END BINARIES
+   ```
+   Its targets are `binaries + [...]`, and the wrapper target depends on `binaries.map { .target(name: $0.name) }`.
+6. Open a pull request. When `check / All checks passed` passes, merge it; the push to `main` releases the first version.
+
+Renovate (the Mend app) is installed for every org repo. Because `renovate.json` exists from the start, Renovate skips onboarding.
+
+## Building and testing locally
+
+`main` cannot be built as a package, because its binaries block is empty. To build and test the wrapper on your machine:
+
+```sh
+bash Scripts/compile-apple.sh            # or compile-linux.sh; pwsh Scripts/compile-windows.ps1 on Windows
+S=<path to a shared-actions checkout at the tag in .github/workflows/dependency.yml>
+bash "$S/scripts/audit-bundle.sh" && bash "$S/scripts/assemble-bundle.sh"
+bash "$S/scripts/write-binaries.sh" path # fills the block with local archive paths
+swift test
+git checkout Package.swift               # never commit a filled block
+```
+
+## Changing the upstream pin
+
+Renovate proposes it. Every Monday before 6 am it checks the upstream and opens a pull request that changes `upstream.json`:
+- for an untagged upstream, the new commit of the branch;
+- for a tagged one, the new tag.
+
+If `check / All checks passed` passes, Renovate merges it, and the merge releases a new version. A failing check leaves the pull request open with the failure visible.
+
+To run Renovate now, tick the last checkbox ("Check this box to trigger a request for Renovate to run again") in the repo's "Dependency Dashboard" issue. A script can do the same by replacing `- [ ] <!-- manual job -->` with `- [x] <!-- manual job -->` in the issue body via `gh issue edit <n> --body-file <file>`.
+
+A person may also edit `upstream.json` in a pull request; it is checked and released the same way.
+
+## How a release is made
+
+Every push to `main` (except Markdown and `docs/` changes) runs `dependency-release`, one run per repo at a time:
+
+1. **Plan:** if the pushed source equals the source of the highest release (the tree of the release commit's parent), stop. Otherwise the version is computed: upstream `MAJOR.MINOR`, `PATCH = upstream patch × 100 + revision`. For example, stb_image v2.30 gives 2.30.0, then 2.30.1; Assimp 6.0.2 gives 6.0.200. The 100th release of one upstream version fails and a person decides.
+2. **Build:** every family on its runner (macOS, Ubuntu 24.04, Windows).
+3. **Draft:** a draft GitHub release with one `<Target>_<Family>.zip` per family and its `.sha256`. The notes name the upstream pin and the source commit.
+4. **Test:** each runner downloads the archives from the draft, verifies the checksums, and runs the repo's tests against them: desktop, Apple simulators, and Apple device links.
+5. **Publish:** a release commit on top of the tested commit fills the binaries block with the final asset URLs and checksums. The draft is published with its tag on that commit. The commit lives only under the tag; `main` never changes.
+6. **Verify:** each runner clones the tag without credentials and runs `swift build` and `swift test`.
+
+**When something fails:**
+- **Before publishing:** the draft is deleted, an issue is opened, and nothing is released.
+- **After publishing:** an issue is opened, and the fix is a new release. Published assets are never replaced.
+
+## Adding a platform family
+
+Add the family's compile script (and Apple platforms to `.github/dependency.json` if they apply), then open a pull request. The next release carries the new archive, and the manifest writer adds its `#if os(...)` branch. Consumers only raise the version. The families today are Apple, Linux and Windows; Android needs a new branch in `scripts/write-binaries.sh`.
+
+## Updating the blueprint
+
+Cut a shared-actions release with `scripts/release-blueprint.sh <MAJOR.MINOR.PATCH> --push`. It tags a commit in which every shared-actions reference names the new tag; `main` keeps `@main`. Renovate then opens one grouped pull request in every dependency repo that moves both skeleton references to the new tag. That pull request releases a new revision of each repo.
+
+## Switching the engine from an in-repo package to a dependency repo
+
+Use STBImage (`Dependencies/STBImage` → `swift-stbimage`) as the worked example.
+
+1. **Baseline:** capture the Examples scenes that use the library, with `make run-example scene=<Name> args="--headless --lockstep --max-frames 120 --capture-frame 60"`.
+2. **Dependency:** in `Package.swift`, replace `.package(path: "Dependencies/<Library>")` with `.package(url: "https://github.com/fireblade-engine/swift-<library>.git", exact: "<version>")`. Change every `.product(name: "<Product>", package: "<Library>")` to `package: "swift-<library>"`; product names stay.
+3. **Lockfiles:** re-resolve them (root, `Fireforge/`, `Firestorm/`, `Performance/`, `Fireblade/Tools/`) through the usual `make` targets. Then run `make build`, the library users' tests, `make test-fireforge` and the Sandbox.
+4. **Remove the in-repo package:** delete the vendor submodule and its `.gitmodules` entry, delete `Dependencies/<Library>`, and remove its entry in `Scripts/setup-submodules.sh`.
+5. **Remaining references:** `git grep Dependencies/<Library>` may only list append-only history: decision records, `Documentation/Archive/`, `conductor/`, and the specs of completed features.
+6. **Compare captures:** re-capture the scenes and compare them with `image-compare` against the baseline.
+
+Until every library has moved (engine issue #630), the engine keeps its own bundle scripts (`Dependencies/*/build-artifact-bundle.*`, `Scripts/Windows/ArtifactBundle.psm1`) for the libraries still in the repo. That is a second copy of the logic in `scripts/`, removed with the last in-repo package.

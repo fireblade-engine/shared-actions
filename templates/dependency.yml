@@ -1,0 +1,18 @@
+# Copied unchanged into every dependency repo as .github/workflows/dependency.yml (skeleton file).
+# Renovate moves both @<tag> references to a new shared-actions release in one pull request.
+name: dependency
+on:
+  pull_request: { branches: [main] }
+  push:
+    branches: [main, "renovate/**"]
+    paths-ignore: ["**.md", "docs/**"]
+permissions: { contents: read }
+jobs:
+  check:
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/renovate/')
+    uses: fireblade-engine/shared-actions/.github/workflows/dependency-check.yml@main
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions: { contents: write, issues: write }
+    concurrency: { group: dependency-release, cancel-in-progress: false }
+    uses: fireblade-engine/shared-actions/.github/workflows/dependency-release.yml@main
