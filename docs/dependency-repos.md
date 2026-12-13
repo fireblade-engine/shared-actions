@@ -41,7 +41,10 @@ Rules every compile script follows:
 - **Floors:** build at the platform floors: macOS 15, iOS 18, tvOS 26, visionOS 26 (arm64 only, device and `-simulator` triples), Linux x86_64 on Ubuntu 24.04 (glibc 2.39), Windows x86_64 (Windows 10).
 - **Windows C runtime:** use the DLL C runtime (`-fms-runtime-lib=dll`, i.e. `/MD`).
 - **C++:** use the platform's Swift C++ standard library (libc++ on Apple, libstdc++ on Linux, the MSVC STL on Windows).
-- **Obtaining upstream:** the script fetches the upstream source (or official binaries) at the pin itself.
+- **Obtaining upstream:** the script fetches the upstream source (or official binaries) at the pin itself. Fetch recursively when upstream has submodules (cimgui, cimguizmo).
+- **Nothing derived is committed:** headers, configuration headers and generated code come from upstream at the pin, produced by the compile script. An upstream update merges and releases on its own, so a committed copy goes stale. Generated Swift that must be committed (for example an API generated from upstream headers) needs a check that fails when it differs from a fresh generation.
+- **Linux:** compile with `-fPIC`; archives end up in dynamic products and plugins.
+- **Tests:** an old `*Tester` executable becomes a test in `Tests/`; `dependency-build` runs only `swift test`.
 
 The shared audit helper rejects Apple objects whose minimum OS is above the floor, Windows libraries built with `/MT`, and libc++ on Linux or Windows. The Linux and Windows floors come from the runners (Ubuntu 24.04, Windows 10 targets), not from a check.
 
