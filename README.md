@@ -1,20 +1,5 @@
-# Fireblade reusable actions, workflows, configs
+# shared-actions
 
-This repository contains reusable workflows to minimize redundant workflows across the organization. 
-This effort will also facilitate the standardization of testing processes while empowering repository code owners to customize their testing plans as needed. 
+The blueprint every fireblade-engine dependency repo (`swift-<library>`) is built to: reusable workflows, the bundle helpers, the manifest writer, the Renovate preset and the skeleton files. Repos reference it at a release tag; Renovate proposes new tags.
 
-Insprired by:
-
-- https://github.com/swiftlang/github-workflows
-- https://github.com/trussworks/shared-actions
-- https://github.com/rapidsai/shared-actions
-- https://github.com/awslabs/aws-sdk-swift/tree/main/.github/workflows
-- https://github.com/thebrowsercompany/swift-build/blob/main/.github/workflows/swift-toolchain.yml
-- https://github.com/google/flatbuffers/blob/master/.github/workflows/build.yml
-- https://github.com/pointfreeco/swift-dependencies/blob/main/.github/workflows/ci.yml
-- https://github.com/swiftwasm/carton/blob/main/.github/workflows/swift.yml
-- https://github.com/orchetect/MIDIKit/blob/main/.github/workflows/build.yml
-
-
-
-
+How to create, update and release a dependency repo: [docs/dependency-repos.md](docs/dependency-repos.md).
