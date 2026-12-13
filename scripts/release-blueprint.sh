@@ -15,7 +15,7 @@ for file in $files; do
   sed -E -i.bak \
     -e "s#(fireblade-engine/shared-actions(/[^@ ]*)?)@[^ \"]+#\1@${tag}#g" \
     -e "s#(fireblade-engine/shared-actions//renovate/dependency-repo\.json)\#[^\"]+#\1\#${tag}#g" \
-    -e "s#(repository: fireblade-engine/shared-actions, ref: )[^ }]+#\1${tag}#g" \
+    -e "s#(repository: fireblade-engine/shared-actions, ref: )[^ },]+#\1${tag}#g" \
     "$file"
   rm -f "$file.bak"
 done

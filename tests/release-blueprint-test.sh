@@ -12,6 +12,7 @@ refs_at() { git grep -h -E 'shared-actions(/[^@ ]*)?@[^ ]+|shared-actions//renov
 at_tag="$(refs_at 9.8.7)"; at_main="$(refs_at main)"
 if grep -vqE '@9\.8\.7|#9\.8\.7|ref: 9\.8\.7' <<<"$at_tag"; then echo "FAIL: unpinned reference at the tag"; echo "$at_tag"; exit 1; fi
 [ "$(wc -l <<<"$at_tag")" -ge 6 ] || { echo "FAIL: too few references found at the tag"; exit 1; }
+git grep -q "ref: 9.8.7, path: .shared" 9.8.7 -- .github || { echo "FAIL: checkout ref rewrite broke the YAML"; git grep -n "ref: 9.8.7" 9.8.7 -- .github; exit 1; }
 grep -q '@main' <<<"$at_main" || { echo "FAIL: main changed"; exit 1; }
 [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || { echo "FAIL: not back on main"; exit 1; }
 echo "PASS release-blueprint"
