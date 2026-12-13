@@ -19,7 +19,7 @@ A dependency repo holds only what is specific to its library. Everything else li
 | `renovate.json` | Skeleton, copied from `templates/renovate.json` |
 | `.gitignore` | `build/`, `dist/`, `.build/`, `.swiftpm/`, `Package.resolved` |
 | `.github/dependency.json` | Apple platforms whose simulators are tested and devices linked: `{ "applePlatforms": ["ios", "tvos", "visionos"] }` |
-| `upstream.json` | The upstream pin, in exactly one place. Untagged upstream: `{ "repository": "<url>", "branch": "<branch>", "revision": "<40-char sha>" }`. Tagged upstream: `{ "repository": "https://github.com/<owner>/<repo>", "tag": "<tag>" }` (keys in this order) |
+| `upstream.json` | The upstream pin, in exactly one place. Untagged upstream: `{ "repository": "<url>", "branch": "<branch>", "revision": "<40-char sha>" }`. Tagged upstream: `{ "repository": "https://github.com/<owner>/<repo>", "tag": "<tag>" }`, plus `"versioning"` when the tags are not semantic versions, for example `"versioning": "regex:^VER-(?<major>[0-9]+)-(?<minor>[0-9]+)-(?<patch>[0-9]+)$"` (keys in this order; write character classes like `[0-9]`, not `\\d`, so the value needs no escaping) |
 | `Scripts/upstream-version.sh` | Prints only the upstream `MAJOR.MINOR[.PATCH]` of the pin on stdout, without a `v` prefix. It runs first in the release run, on a bare Ubuntu checkout before any compile script, so it reads `upstream.json` and fetches what it needs itself (for example one source file at the pinned revision with `curl`) |
 | `Scripts/compile-apple.sh`, `compile-linux.sh`, `compile-windows.ps1` | One per covered family. The families a repo covers are the compile scripts it has |
 | `Package.swift` | Products, wrapper targets and `platforms: [.macOS(.v15), .iOS(.v18), .tvOS(.v26), .visionOS(.v26)]` (the floors; Apple simulator tests need them). The binaries block between the markers stays empty on `main` |
@@ -64,6 +64,14 @@ The shared audit helper rejects Apple objects whose minimum OS is above the floo
 6. Open a pull request. When `check / All checks passed` passes, merge it; the push to `main` releases the first version.
 
 Renovate (the Mend app) is installed for every org repo. Because `renovate.json` exists from the start, Renovate skips onboarding.
+
+## Building on another dependency repo
+
+Some libraries compile against another library's headers and call into it (MSDFGen uses FreeType, ImGuizmo uses ImGui). Then:
+
+- `Package.swift` depends on the partner repo with `.package(url:exact:)`, and the wrapper target depends on the partner's product. That pin is the only place the partner version is recorded.
+- The compile scripts read the partner version from that line and use the headers from the partner's release archive of the same family at that version (download `<PartnerTarget>_<Family>.artifactbundle.zip` from the partner's release; its `include/` holds the headers).
+- Renovate proposes partner updates like upstream updates and merges them once the checks pass. A consumer such as the engine pins both repos; a partner release reaches it after the dependent repo has released with the new partner version.
 
 ## Building and testing locally
 
