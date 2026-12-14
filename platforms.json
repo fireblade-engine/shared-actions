@@ -2,7 +2,7 @@
   "swift": "6.4.3",
   "runners": {
     "apple": "macos-26",
-    "linux": "ubuntu-24.04",
+    "linux": "ubuntu-26.04",
     "windows": "windows-2025"
   },
   "appleFloors": {

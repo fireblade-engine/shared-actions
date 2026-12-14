@@ -12,7 +12,7 @@ jobs:
     # A Renovate branch is checked on its push already (prCreation "not-pending"); its pull request does not
     # build everything a second time. The push run's "All checks passed" on the same commit satisfies the ruleset.
     if: ${{ !(github.event_name == 'pull_request' && startsWith(github.head_ref, 'renovate/')) }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       matrix: ${{ steps.find.outputs.matrix }}
     steps:
@@ -45,6 +45,6 @@ jobs:
     # One stable check name for the main ruleset: "check / All checks passed".
     needs: build
     if: ${{ always() && !(github.event_name == 'pull_request' && startsWith(github.head_ref, 'renovate/')) }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - run: test "${{ needs.build.result }}" = success

@@ -16,7 +16,7 @@ concurrency: { group: release, cancel-in-progress: false }
 jobs:
   release:
     name: Release the blueprint
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions: { contents: write }
     # The release commit rewrites the shared-actions references in .github/workflows/, which the built-in
     # GITHUB_TOKEN may never push. The tag is pushed over SSH with RELEASE_DEPLOY_KEY, a write deploy key of this

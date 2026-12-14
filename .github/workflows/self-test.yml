@@ -6,7 +6,7 @@ permissions: { contents: read }
 jobs:
   platforms:
     name: Read the build platforms
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       scripts: ${{ steps.matrix.outputs.scripts }}
       action: ${{ steps.matrix.outputs.action }}
@@ -20,7 +20,7 @@ jobs:
           echo "action={\"include\":[{\"os\":\"$(r apple)\",\"family\":\"apple\",\"label\":\"Apple\"},{\"os\":\"$(r linux)\",\"family\":\"linux\",\"label\":\"Linux\"},{\"os\":\"$(r windows)\",\"family\":\"windows\",\"label\":\"Windows\"}]}" >> "$GITHUB_OUTPUT"
   lint:
     name: Lint workflows, scripts and Renovate presets
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
       - name: actionlint
@@ -60,6 +60,6 @@ jobs:
     # One stable check name for the main ruleset and Renovate's automerge.
     needs: [lint, scripts, action]
     if: always()
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - run: test "${{ needs.lint.result }}" = success && test "${{ needs.scripts.result }}" = success && test "${{ needs.action.result }}" = success
