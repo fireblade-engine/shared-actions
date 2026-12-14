@@ -135,7 +135,7 @@ Add the family's compile script (and Apple platforms to `.github/dependency.json
 - `runners`: the runner image of each platform family;
 - `appleFloors`: the minimum macOS, iOS, tvOS and visionOS versions. The compile scripts build for them, the audit rejects objects above them, and the manifest writer puts them into `Package.swift`.
 
-`scripts/platforms.sh` answers questions about it (`swift`, `runner <family>`, `floor <triple>`, `apple-triples`, `manifest`). Renovate updates the toolchain and the runner images; floors change by hand in a pull request.
+`scripts/platforms.sh` answers questions about it (`swift`, `runner <family>`, `floor <triple>`, `apple-triples`, `manifest`). Renovate updates the toolchain on its own; it proposes runner images in their own pull request for a person to merge (a newer Ubuntu raises the glibc the Linux archives need); floors change by hand in a pull request.
 
 ## Updating the blueprint
 

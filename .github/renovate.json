@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "shared-actions keeps its own tooling current: GitHub actions, runner images and the Swift toolchain in platforms.json update in one grouped pull request that merges itself once the self-test passes; the daily release workflow then releases a new patch version.",
+  "description": "shared-actions keeps its own tooling current: GitHub actions and the Swift toolchain update in one grouped pull request that merges itself; runner images get their own pull request for a person to merge once the self-test passes; the daily release workflow then releases a new patch version.",
   "extends": [
     "config:recommended"
   ],
@@ -48,6 +48,14 @@
         "*"
       ],
       "groupName": "tooling"
+    },
+    {
+      "description": "Runner images decide what the archives are built on (a newer Ubuntu raises the glibc the Linux archives need), so each runner update gets its own pull request and waits for a person.",
+      "matchDatasources": [
+        "github-runners"
+      ],
+      "groupName": null,
+      "automerge": false
     }
   ]
 }
