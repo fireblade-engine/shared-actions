@@ -18,7 +18,7 @@ A dependency repo holds only what is specific to its library. Everything else li
 | `.github/workflows/dependency.yml` | Skeleton, copied from `templates/dependency.yml` |
 | `renovate.json` | Skeleton, copied from `templates/renovate.json` |
 | `.gitignore` | `build/`, `dist/`, `.build/`, `.swiftpm/`, `Package.resolved` |
-| `.github/dependency.json` | Apple platforms whose simulators are tested and devices linked: `{ "applePlatforms": ["ios", "tvos", "visionos"] }` |
+| `.github/dependency.json` | Apple platforms whose simulators are tested (in the release) and devices linked (in the check and the release): `{ "applePlatforms": ["ios", "tvos", "visionos"] }` |
 | `upstream.json` | The upstream pin, in exactly one place. Untagged upstream: `{ "repository": "<url>", "branch": "<branch>", "revision": "<40-char sha>" }`. Tagged upstream: `{ "repository": "https://github.com/<owner>/<repo>", "tag": "<tag>" }`, plus `"versioning"` when the tags are not semantic versions, for example `"versioning": "regex:^VER-(?<major>[0-9]+)-(?<minor>[0-9]+)-(?<patch>[0-9]+)$"` (keys in this order; write character classes like `[0-9]`, not `\\d`, so the value needs no escaping) |
 | `Scripts/upstream-version.sh` | Prints only the upstream `MAJOR.MINOR[.PATCH]` of the pin on stdout, without a `v` prefix. It runs first in the release run, on a bare Ubuntu checkout before any compile script, so it reads `upstream.json` and fetches what it needs itself (for example one source file at the pinned revision with `curl`) |
 | `Scripts/compile-apple.sh`, `compile-linux.sh`, `compile-windows.ps1` | One per covered family. The families a repo covers are the compile scripts it has |
@@ -44,7 +44,7 @@ Rules every compile script follows:
 - **Obtaining upstream:** the script fetches the upstream source (or official binaries) at the pin itself. Fetch recursively when upstream has submodules (cimgui, cimguizmo).
 - **Nothing derived is committed:** headers, configuration headers and generated code come from upstream at the pin, produced by the compile script. An upstream update merges and releases on its own, so a committed copy goes stale. Generated Swift that must be committed (for example an API generated from upstream headers) needs a check that fails when it differs from a fresh generation.
 - **Linux:** compile with `-fPIC`; archives end up in dynamic products and plugins.
-- **Tests:** an old `*Tester` executable becomes a test in `Tests/`; `dependency-build` runs only `swift test`.
+- **Tests:** an old `*Tester` executable becomes a test in `Tests/`; `dependency-build` runs `swift test`, and on Apple the simulator tests and device links of `.github/dependency.json`. The check (`test-scope: host`) skips the simulators; the release tests them once, on the draft archives.
 
 The shared audit helper rejects Apple objects whose minimum OS is above the floor, Windows libraries built with `/MT`, and libc++ on Linux or Windows. The Linux and Windows floors come from the runners (Ubuntu 24.04, Windows 10 targets), not from a check.
 
