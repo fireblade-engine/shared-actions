@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Turns each build/<target>/ written by a repo's compile script into dist/<target>.artifactbundle.zip, an SE-0482
 # static-library artifact bundle. Layout read: build/<target>/include/ (headers + module.modulemap)
-# and build/<target>/<triple>/<one static library>. The repo's LICENSES/ is copied into every bundle.
+# and build/<target>/<triple>/<one static library>, plus an optional build/<target>/runtime/ of files the wrapper
+# loads at run time (copied as is, see docs/dependency-repos.md). The repo's LICENSES/ is copied into every bundle.
 # Runs from the dependency repo root, in bash on macOS, Linux and Windows (Git Bash); zips with cmake.
 set -euo pipefail
 
@@ -17,10 +18,11 @@ for target_dir in build/*/; do
   mkdir -p "$bundle/lib"
   cp -R "$target_dir/include" "$bundle/include"
   cp -R LICENSES "$bundle/LICENSES"
+  [ -d "$target_dir/runtime" ] && cp -R "$target_dir/runtime" "$bundle/runtime"
   variants=()
   for triple_dir in "$target_dir"*/; do
     triple="$(basename "$triple_dir")"
-    [ "$triple" = include ] && continue
+    case "$triple" in include|runtime) continue ;; esac
     lib=""
     for candidate in "$triple_dir"*.a "$triple_dir"*.lib; do [ -f "$candidate" ] && lib="$candidate"; done
     [ -n "$lib" ] || { echo "error: $target/$triple has no static library" >&2; exit 1; }
