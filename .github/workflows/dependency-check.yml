@@ -1,6 +1,7 @@
 name: dependency-check
 # Pull request check of a dependency repo: builds every platform family the repo has a compile script for
-# and tests the archives it built. Called from the repo's .github/workflows/dependency.yml on pull requests
+# and tests the archives it built on the host and links them for the Apple devices; the Apple simulator tests
+# run once per release, in dependency-release. Called from the repo's .github/workflows/dependency.yml on pull requests
 # and on pushes to renovate/** (Renovate's prCreation "not-pending" waits for checks on its branch).
 on:
   workflow_call: {}
@@ -38,7 +39,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: fireblade-engine/shared-actions/actions/dependency-build@main
-        with: { family: "${{ matrix.family }}" }
+        with: { family: "${{ matrix.family }}", test-scope: host }
   result:
     name: All checks passed
     # One stable check name for the main ruleset: "check / All checks passed".

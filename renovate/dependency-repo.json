@@ -56,11 +56,12 @@
       "platformAutomerge": false
     },
     {
-      "description": "One pull request for a blueprint update (the workflow references and the preset reference); it merges itself once the checks pass and so releases a new revision.",
+      "description": "One pull request for a blueprint update (the workflow references and the preset reference); it waits a day after the blueprint release so a canary repo can take it first (it sets minimumReleaseAge to 0 days), then merges itself once the checks pass and so releases a new revision.",
       "matchPackageNames": [
         "fireblade-engine/shared-actions"
       ],
       "groupName": "shared-actions blueprint",
+      "minimumReleaseAge": "1 day",
       "automerge": true,
       "automergeType": "pr",
       "platformAutomerge": false

@@ -18,7 +18,7 @@ A dependency repo holds only what is specific to its library. Everything else li
 | `.github/workflows/dependency.yml` | Skeleton, copied from `templates/dependency.yml` |
 | `renovate.json` | Skeleton, copied from `templates/renovate.json` |
 | `.gitignore` | `build/`, `dist/`, `.build/`, `.swiftpm/`, `Package.resolved` |
-| `.github/dependency.json` | Apple platforms whose simulators are tested and devices linked: `{ "applePlatforms": ["ios", "tvos", "visionos"] }` |
+| `.github/dependency.json` | Apple platforms whose simulators are tested (in the release) and devices linked (in the check and the release): `{ "applePlatforms": ["ios", "tvos", "visionos"] }` |
 | `upstream.json` | The upstream pin, in exactly one place. Untagged upstream: `{ "repository": "<url>", "branch": "<branch>", "revision": "<40-char sha>" }`. Tagged upstream: `{ "repository": "https://github.com/<owner>/<repo>", "tag": "<tag>" }`, plus `"versioning"` when the tags are not semantic versions, for example `"versioning": "regex:^VER-(?<major>[0-9]+)-(?<minor>[0-9]+)-(?<patch>[0-9]+)$"` (keys in this order; write character classes like `[0-9]`, not `\\d`, so the value needs no escaping) |
 | `Scripts/upstream-version.sh` | Prints only the upstream `MAJOR.MINOR[.PATCH]` of the pin on stdout, without a `v` prefix. It runs first in the release run, on a bare Ubuntu checkout before any compile script, so it reads `upstream.json` and fetches what it needs itself (for example one source file at the pinned revision with `curl`) |
 | `Scripts/compile-apple.sh`, `compile-linux.sh`, `compile-windows.ps1` | One per covered family. The families a repo covers are the compile scripts it has |
@@ -44,7 +44,7 @@ Rules every compile script follows:
 - **Obtaining upstream:** the script fetches the upstream source (or official binaries) at the pin itself. Fetch recursively when upstream has submodules (cimgui, cimguizmo).
 - **Nothing derived is committed:** headers, configuration headers and generated code come from upstream at the pin, produced by the compile script. An upstream update merges and releases on its own, so a committed copy goes stale. Generated Swift that must be committed (for example an API generated from upstream headers) needs a check that fails when it differs from a fresh generation.
 - **Linux:** compile with `-fPIC`; archives end up in dynamic products and plugins.
-- **Tests:** an old `*Tester` executable becomes a test in `Tests/`; `dependency-build` runs only `swift test`.
+- **Tests:** an old `*Tester` executable becomes a test in `Tests/`; `dependency-build` runs `swift test`, and on Apple the simulator tests and device links of `.github/dependency.json`. The check (`test-scope: host`) skips the simulators; the release tests them once, on the draft archives.
 
 The shared audit helper rejects Apple objects whose minimum OS is above the floor, Windows libraries built with `/MT`, and libc++ on Linux or Windows. The Linux and Windows floors come from the runners (Ubuntu 24.04, Windows 10 targets), not from a check.
 
@@ -113,7 +113,7 @@ A person may also edit `upstream.json` in a pull request; it is checked and rele
 Every push to `main` (except Markdown and `docs/` changes) runs `dependency-release`, one run per repo at a time:
 
 1. **Plan:** if the pushed source equals the source of the highest release (the tree of the release commit's parent), stop. Otherwise the version is computed: upstream `MAJOR.MINOR`, `PATCH = upstream patch × 100 + revision`. For example, stb_image v2.30 gives 2.30.0, then 2.30.1; Assimp 6.0.2 gives 6.0.200. The 100th release of one upstream version fails and a person decides.
-2. **Build:** every family on its runner (macOS, Ubuntu 24.04, Windows).
+2. **Build:** every family on its runner (macOS, Ubuntu 24.04, Windows); compile, assemble and audit, no tests.
 3. **Draft:** a draft GitHub release with one `<Target>_<Family>.artifactbundle.zip` per family and its `.sha256`. The notes name the upstream pin and the source commit.
 4. **Test:** each runner downloads the archives from the draft, verifies the checksums, and runs the repo's tests against them: desktop, Apple simulators, and Apple device links.
 5. **Publish:** a release commit on top of the tested commit fills the binaries block with the final asset URLs and checksums. The draft is published with its tag on that commit. The commit lives only under the tag; `main` never changes.
@@ -141,7 +141,7 @@ Add the family's compile script (and Apple platforms to `.github/dependency.json
 Nobody cuts blueprint releases by hand:
 1. **Tooling updates:** Renovate keeps shared-actions' own tooling current (GitHub actions, runner images, the Swift toolchain) in one grouped pull request and merges it once the self-test passes (`.github/renovate.json`).
 2. **Release:** once a day the release workflow checks whether `main` changed since the last release (Markdown and `docs/` excepted). If so, it tags the next patch version with `scripts/release-blueprint.sh` (a commit in which every shared-actions reference names the new tag; `main` keeps `@main`) and publishes a GitHub release with generated notes. A minor or major version, or a patch right away, is released by running the workflow by hand. The workflow pushes the tag over SSH with the repo secret `RELEASE_DEPLOY_KEY`, the private half of the write deploy key "release": the release commit changes files in `.github/workflows/`, which the built-in token may not push. The key belongs to the repo, not to a person, and does not expire. Releasing at most daily keeps the cascade below within the org's runner concurrency.
-3. **Dependency repos:** Renovate opens one grouped pull request in every dependency repo that moves both skeleton references to the new tag. It merges itself once the check passes (the check runs on the Renovate branch push; its pull request does not build again) and so releases a new revision of each repo; the engine's Renovate picks those up.
+3. **Dependency repos:** Renovate opens one grouped pull request in every dependency repo that moves both skeleton references to the new tag. It merges itself once the check passes (the check runs on the Renovate branch push; its pull request does not build again) and so releases a new revision of each repo; the engine's Renovate picks those up. The blueprint update waits one day (`minimumReleaseAge`) so a canary repo gets it first: it sets `"packageRules": [{ "matchPackageNames": ["fireblade-engine/shared-actions"], "minimumReleaseAge": "0 days" }]` in its own `renovate.json`, releases with the new blueprint, and shows a bad one before the other repos receive it.
 
 ## Switching the engine from an in-repo package to a dependency repo
 

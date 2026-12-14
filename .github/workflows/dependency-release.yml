@@ -1,7 +1,7 @@
 name: dependency-release
 # Release run of a dependency repo, called on every push to main (Markdown and docs/ excepted) with
 # job-level concurrency in the caller, so one release run per repo at a time. It releases exactly the
-# pushed commit: build every family, compute the version, upload the archives to a draft release, test
+# pushed commit: build every family (without tests), compute the version, upload the archives to a draft release, test
 # the archives downloaded from that draft, then publish the draft with its tag on a release commit whose
 # manifest points at the final asset URLs (that commit lives only under the tag, never on main), and
 # finally resolve, build and test the tag anonymously. A failure before publishing deletes the draft and
@@ -61,7 +61,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: fireblade-engine/shared-actions/actions/dependency-build@main
-        with: { family: "${{ matrix.family }}" }
+        with: { family: "${{ matrix.family }}", test-scope: none }  # the draft archives are tested once, in the test job
       - uses: actions/upload-artifact@v4
         with: { name: "dist-${{ matrix.family }}", path: dist/*.zip, if-no-files-found: error, retention-days: 1 }  # only needed within this run
 
