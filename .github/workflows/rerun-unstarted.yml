@@ -20,7 +20,7 @@ jobs:
       REPO: ${{ github.repository }}
       RUN: ${{ github.event.workflow_run.id }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { repository: fireblade-engine/shared-actions, ref: main, path: .shared }
       - name: Rerun while jobs never got a runner
         run: |

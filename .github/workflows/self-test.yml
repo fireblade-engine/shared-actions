@@ -11,7 +11,7 @@ jobs:
       scripts: ${{ steps.matrix.outputs.scripts }}
       action: ${{ steps.matrix.outputs.action }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: matrix
         name: Matrices from platforms.json
         run: |
@@ -22,7 +22,7 @@ jobs:
     name: Lint workflows, scripts and Renovate presets
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: actionlint
         run: |
           bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
@@ -41,7 +41,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     defaults: { run: { shell: bash } }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Self-tests
         run: for t in tests/*-test.sh; do echo "== $t"; bash "$t"; done
   action:
@@ -52,7 +52,7 @@ jobs:
       matrix: ${{ fromJSON(needs.platforms.outputs.action) }}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./actions/dependency-build
         with: { family: "${{ matrix.family }}", path: tests/fixture-repo }
   result:

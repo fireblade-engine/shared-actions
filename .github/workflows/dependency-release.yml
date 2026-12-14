@@ -19,9 +19,9 @@ jobs:
       matrix: ${{ steps.families.outputs.matrix }}
       swift: ${{ steps.families.outputs.swift }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { repository: fireblade-engine/shared-actions, ref: main, path: .shared }
       - id: families
         name: Families from the compile scripts present
@@ -59,10 +59,10 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: fireblade-engine/shared-actions/actions/dependency-build@main
         with: { family: "${{ matrix.family }}", test-scope: none }  # the draft archives are tested once, in the test job
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: "dist-${{ matrix.family }}", path: dist/*.zip, if-no-files-found: error, retention-days: 1 }  # only needed within this run
 
   draft:
@@ -72,8 +72,8 @@ jobs:
     permissions: { contents: write }
     env: { GH_TOKEN: "${{ github.token }}", VERSION: "${{ needs.plan.outputs.version }}" }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with: { pattern: dist-*, path: dist, merge-multiple: true }
       - name: Create the draft release with archives and checksums
         run: |
@@ -93,7 +93,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env: { GH_TOKEN: "${{ github.token }}", VERSION: "${{ needs.plan.outputs.version }}" }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Download the archives from the draft and verify their checksums
         shell: bash
         run: |
@@ -113,8 +113,8 @@ jobs:
     permissions: { contents: write }
     env: { GH_TOKEN: "${{ github.token }}", VERSION: "${{ needs.plan.outputs.version }}" }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with: { repository: fireblade-engine/shared-actions, ref: main, path: .shared }
       - name: Release commit with final URLs, published with its tag
         run: |
