@@ -29,7 +29,7 @@ A dependency repo holds only what is specific to its library. Everything else li
 
 ### The compile script contract
 
-A compile script writes, for each binary target it produces, `build/<Target>_<Family>/include/` (headers plus a `module.modulemap`) and `build/<Target>_<Family>/<triple>/<one static library>`. The target name is the module name plus the family suffix, for example `CSTBImage_Apple` holding module `CSTBImage`. `build/` holds only these target folders; clone upstream and keep CMake scratch elsewhere (for example `.upstream/`, also git-ignored). Triple folder names:
+A compile script writes, for each binary target it produces, `build/<Target>_<Family>/include/` (headers plus a `module.modulemap`) and `build/<Target>_<Family>/<triple>/<one static library>`. The target name is the module name plus the family suffix, for example `CSTBImage_Apple` holding module `CSTBImage`. A target may also have `build/<Target>_<Family>/runtime/` with files the library loads at run time (see [Runtime files](#runtime-files)). `build/` holds only these target folders; clone upstream and keep CMake scratch elsewhere (for example `.upstream/`, also git-ignored). Triple folder names:
 
 | Family | Triple folders |
 | :--- | :--- |
@@ -47,6 +47,12 @@ Rules every compile script follows:
 - **Tests:** an old `*Tester` executable becomes a test in `Tests/`; `dependency-build` runs only `swift test`.
 
 The shared audit helper rejects Apple objects whose minimum OS is above the floor, Windows libraries built with `/MT`, and libc++ on Linux or Windows. The Linux and Windows floors come from the runners (Ubuntu 24.04, Windows 10 targets), not from a check.
+
+## Runtime files
+
+Some libraries need files at run time that are not linked: the Vulkan SDK's loader, driver and validation layers with their JSON manifests. A compile script puts them, flat, into `build/<Target>_<Family>/runtime/`; the archive carries them as `runtime/`, and SwiftPM ignores them.
+
+To reach them, the wrapper target uses a build-tool plugin of its own repo that copies every file of its binary dependencies' `runtime/` folders into the plugin work directory. SwiftPM then treats them as the wrapper's resources: they land in its `Bundle.module`, and app bundlers copy them like any other resource bundle. Resources are flattened, so manifests refer to libraries by file name (`"library_path": "./libExample.dylib"`), and the compile script rewrites upstream's relative paths. `swift-vulkan` (`Plugins/`) is the worked example.
 
 ## Creating a dependency repo
 
