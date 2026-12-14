@@ -18,14 +18,16 @@ jobs:
     name: Release the blueprint
     runs-on: ubuntu-24.04
     permissions: { contents: write }
-    # RELEASE_TOKEN: a fine-grained token for this repo with Contents and Workflows write. The release commit
-    # rewrites the shared-actions references in .github/workflows/, which the built-in GITHUB_TOKEN may never push.
-    env: { GH_TOKEN: "${{ secrets.RELEASE_TOKEN }}" }
+    # The release commit rewrites the shared-actions references in .github/workflows/, which the built-in
+    # GITHUB_TOKEN may never push. The tag is pushed over SSH with RELEASE_DEPLOY_KEY, a write deploy key of this
+    # repo (not tied to a person); the GitHub release is created with the built-in token.
+    env: { GH_TOKEN: "${{ github.token }}" }
     steps:
-      - name: Require the release token
-        run: test -n "$GH_TOKEN" || { echo "::error::secret RELEASE_TOKEN is missing (Contents + Workflows write on shared-actions)"; exit 1; }
+      - name: Require the release deploy key
+        env: { KEY: "${{ secrets.RELEASE_DEPLOY_KEY }}" }
+        run: test -n "$KEY" || { echo "::error::secret RELEASE_DEPLOY_KEY is missing (a write deploy key of shared-actions)"; exit 1; }
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0, token: "${{ secrets.RELEASE_TOKEN }}" }
+        with: { fetch-depth: 0, ssh-key: "${{ secrets.RELEASE_DEPLOY_KEY }}" }
       - id: version
         name: Next version
         env: { REQUESTED: "${{ inputs.version }}" }
