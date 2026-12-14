@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Preset for fireblade-engine dependency repos (swift-<library>): upstream pin updates in upstream.json are proposed as soon as upstream changes and automerged after the dependency-check jobs pass, then released from main; blueprint references to shared-actions move together in one pull request.",
+  "description": "Preset for fireblade-engine dependency repos (swift-<library>): upstream pin updates in upstream.json are proposed as soon as upstream changes and automerged after the dependency-check jobs pass, then released from main; blueprint references to shared-actions move together in one pull request, which also merges itself after the checks.",
   "extends": [
     "config:recommended"
   ],
@@ -34,7 +34,7 @@
       "versioningTemplate": "{{#if versioning}}{{{versioning}}}{{else}}semver-coerced{{/if}}"
     },
     {
-      "description": "The preset reference in renovate.json (github>fireblade-engine/shared-actions//…#<tag>).",
+      "description": "The preset reference in renovate.json (github>fireblade-engine/shared-actions//\u2026#<tag>).",
       "customType": "regex",
       "managerFilePatterns": [
         "/^renovate\\.json$/"
@@ -56,11 +56,14 @@
       "platformAutomerge": false
     },
     {
-      "description": "One pull request for a blueprint update: the workflow references and the preset reference.",
+      "description": "One pull request for a blueprint update (the workflow references and the preset reference); it merges itself once the checks pass and so releases a new revision.",
       "matchPackageNames": [
         "fireblade-engine/shared-actions"
       ],
-      "groupName": "shared-actions blueprint"
+      "groupName": "shared-actions blueprint",
+      "automerge": true,
+      "automergeType": "pr",
+      "platformAutomerge": false
     },
     {
       "description": "Updates of another dependency repo this repo builds on (for example swift-msdfgen on swift-freetype) merge themselves once the checks pass, like upstream pins.",
