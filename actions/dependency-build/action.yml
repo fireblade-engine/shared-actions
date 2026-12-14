@@ -4,6 +4,7 @@ description: >-
   audit helpers) and tests the archives in dist/ through a path-mode binaries block: swift test on the
   desktop system, and on macOS xcodebuild test in the simulators and a linked build for the devices of the
   Apple platforms listed in .github/dependency.json. With build: false it only tests archives already in dist/.
+  test-scope narrows the testing: host skips the simulator tests, none skips all tests.
 inputs:
   family:
     description: apple, linux or windows; must match the runner's host system.
@@ -12,6 +13,10 @@ inputs:
     description: "'true' compiles, assembles and audits into dist/; 'false' tests the archives already in dist/."
     required: false
     default: "true"
+  test-scope:
+    description: "'all' runs swift test, the simulator tests and the device links; 'host' runs swift test and the device links only; 'none' runs no tests."
+    required: false
+    default: "all"
   path:
     description: The dependency repo root, relative to the workspace.
     required: false
@@ -54,13 +59,15 @@ runs:
       working-directory: ${{ inputs.path }}
       run: bash "$GITHUB_ACTION_PATH/../../scripts/write-binaries.sh" path
     - name: Test on the host system
+      if: inputs.test-scope != 'none'
       shell: bash
       working-directory: ${{ inputs.path }}
       run: swift test
     - name: Test in Apple simulators and link for Apple devices
-      if: inputs.family == 'apple'
+      if: inputs.family == 'apple' && inputs.test-scope != 'none'
       shell: bash
       working-directory: ${{ inputs.path }}
+      env: { TEST_SCOPE: "${{ inputs.test-scope }}" }
       run: |
         [ -f .github/dependency.json ] || { echo ".github/dependency.json is missing; list the Apple platforms (or [])" >&2; exit 1; }
         platforms=$(jq -r '.applePlatforms[]' .github/dependency.json)
@@ -76,7 +83,7 @@ runs:
           id=$(xcrun simctl list devices available -j | jq -r --arg r "$runtime" '[.devices | to_entries[] | select(.key | test("SimRuntime\\." + $r + "-")) | .value[]] | last | .udid // empty')
           [ -n "$id" ] || { echo "no $os simulator on this runner" >&2; exit 1; }
           echo "== $os simulator $id"
-          xcodebuild test -scheme "$scheme" -destination "id=$id" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet
+          [ "$TEST_SCOPE" = host ] || xcodebuild test -scheme "$scheme" -destination "id=$id" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet
           echo "== $os device (link only)"
           xcodebuild build-for-testing -scheme "$scheme" -destination "generic/platform=$os" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet
         done
