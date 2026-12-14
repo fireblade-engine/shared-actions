@@ -1,0 +1,9 @@
+name: rerun
+# shared-actions' own runs: rerun self-test and release jobs that never got a runner.
+on:
+  workflow_run: { workflows: [self-test, release], types: [completed] }
+permissions: { contents: read }
+jobs:
+  rerun:
+    permissions: { actions: write, contents: read }
+    uses: ./.github/workflows/rerun-unstarted.yml

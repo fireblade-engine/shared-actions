@@ -16,6 +16,7 @@ A dependency repo holds only what is specific to its library. Everything else li
 | Path | Purpose |
 | :--- | :--- |
 | `.github/workflows/dependency.yml` | Skeleton, copied from `templates/dependency.yml` |
+| `.github/workflows/rerun.yml` | Skeleton, copied from `templates/rerun.yml`: reruns check and release jobs that never got a runner (up to three times) |
 | `renovate.json` | Skeleton, copied from `templates/renovate.json` |
 | `.gitignore` | `build/`, `dist/`, `.build/`, `.swiftpm/`, `Package.resolved` |
 | `.github/dependency.json` | Apple platforms whose simulators are tested (in the release) and devices linked (in the check and the release): `{ "applePlatforms": ["ios", "tvos", "visionos"] }` |
@@ -57,7 +58,7 @@ To reach them, the wrapper target uses a build-tool plugin of its own repo that 
 ## Creating a dependency repo
 
 1. Create a public repo `fireblade-engine/swift-<library>` with an initial commit on `main` (a README is enough).
-2. Copy `templates/dependency.yml` to `.github/workflows/dependency.yml` and `templates/renovate.json` to `renovate.json`. Replace the two `@main` references in the workflow and the `#0.0.0` in `renovate.json` with the latest shared-actions tag; change nothing else.
+2. Copy `templates/dependency.yml` to `.github/workflows/dependency.yml`, `templates/rerun.yml` to `.github/workflows/rerun.yml` and `templates/renovate.json` to `renovate.json`. Replace the `@main` references in the workflows and the `#0.0.0` in `renovate.json` with the latest shared-actions tag; change nothing else.
 3. Add `.github/dependency.json` (copy `templates/dependency.json`; empty list if the library has no Apple build).
 4. Add a branch ruleset on `main` that requires the status check `check / All checks passed`. Renovate then merges an upstream update only after the check passes, and nobody pushes to `main` directly.
 5. Add the library-specific files from the table above. `Package.swift` starts with:
