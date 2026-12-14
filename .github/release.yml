@@ -1,0 +1,7 @@
+# Categories of the generated release notes.
+changelog:
+  categories:
+    - title: Tooling updates
+      labels: [dependencies]
+    - title: Changes
+      labels: ["*"]

@@ -1,4 +1,53 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended"]
+  "description": "shared-actions keeps its own tooling current: GitHub actions, runner images and the Swift toolchain in platforms.json update in one grouped pull request that merges itself once the self-test passes; the daily release workflow then releases a new patch version.",
+  "extends": [
+    "config:recommended"
+  ],
+  "labels": [
+    "dependencies"
+  ],
+  "prCreation": "not-pending",
+  "automerge": true,
+  "automergeType": "pr",
+  "platformAutomerge": false,
+  "ignorePaths": [
+    "tests/fixture-repo/**",
+    "templates/**"
+  ],
+  "customManagers": [
+    {
+      "description": "Runner images per platform family in platforms.json.",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^platforms\\.json$/"
+      ],
+      "matchStrings": [
+        "\"(?<depName>macos|ubuntu|windows)-(?<currentValue>[0-9.]+)\""
+      ],
+      "datasourceTemplate": "github-runners"
+    },
+    {
+      "description": "The Swift toolchain in platforms.json (swift.org release tags swift-X.Y.Z-RELEASE).",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^platforms\\.json$/"
+      ],
+      "matchStrings": [
+        "\"swift\":\\s*\"(?<currentValue>[0-9.]+)\""
+      ],
+      "depNameTemplate": "swiftlang/swift",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^swift-(?<version>[0-9.]+)-RELEASE$"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "All tooling updates in one pull request, so the dependency repos rebuild once for them.",
+      "matchPackageNames": [
+        "*"
+      ],
+      "groupName": "tooling"
+    }
+  ]
 }

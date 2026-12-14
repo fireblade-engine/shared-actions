@@ -19,16 +19,22 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Read the build platforms
+      id: platforms
+      shell: bash
+      run: echo "swift=$(bash "$GITHUB_ACTION_PATH/../../scripts/platforms.sh" swift)" >> "$GITHUB_OUTPUT"
     - name: Install Swift
       if: inputs.family != 'apple'
       uses: compnerd/gha-setup-swift@v0.5.1
       with:
-        swift-version: swift-6.4.3-release
-        swift-build: 6.4.3-RELEASE
+        swift-version: swift-${{ steps.platforms.outputs.swift }}-release
+        swift-build: ${{ steps.platforms.outputs.swift }}-RELEASE
     - name: Compile
       if: inputs.build == 'true'
       shell: bash
       working-directory: ${{ inputs.path }}
+      # FRB_SHARED_ACTIONS lets the compile script ask scripts/platforms.sh for the Apple triples and floors.
+      env: { FRB_SHARED_ACTIONS: "${{ github.action_path }}/../.." }
       run: |
         case "${{ inputs.family }}" in
           apple) bash Scripts/compile-apple.sh ;;

@@ -4,7 +4,7 @@
 # `#if os(...)` branch per family, so a host only declares (and SwiftPM only downloads) its own family.
 #   write-binaries.sh path             -> binaryTarget(path: "dist/<file>")   (tests, local builds)
 #   write-binaries.sh url <base-url>   -> binaryTarget(url: "<base-url>/<file>", checksum: <sha256>)  (release commits)
-# Everything outside the markers is left untouched.
+# Everything outside the markers is left untouched, except the optional platforms block (see below).
 set -euo pipefail
 mode="${1:?usage: write-binaries.sh path | url <base-url>}"
 base="${2:-}"
@@ -52,6 +52,17 @@ else
   printf '#else\nlet binaries: [Target] = []\n#endif\n' >> "$block"
 fi
 echo '// END BINARIES' >> "$block"
+
+# The platforms block ("// BEGIN PLATFORMS" … "// END PLATFORMS") gets the floors from platforms.json; a manifest
+# without it keeps its own platforms list.
+if grep -q '^// BEGIN PLATFORMS' Package.swift && grep -q '^// END PLATFORMS' Package.swift; then
+  list="$(bash "$(dirname "${BASH_SOURCE[0]}")/platforms.sh" manifest)"
+  awk -v list="$list" '
+    /^\/\/ BEGIN PLATFORMS/ { print; print "let platforms: [SupportedPlatform] = " list; skip = 1; next }
+    /^\/\/ END PLATFORMS/ { skip = 0 }
+    !skip { print }
+  ' Package.swift > Package.swift.new && mv Package.swift.new Package.swift
+fi
 
 awk -v blockfile="$block" '
   /^\/\/ BEGIN BINARIES/ { while ((getline line < blockfile) > 0) print line; skip = 1; next }

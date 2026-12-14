@@ -74,6 +74,23 @@ let binaries: [Target] = []
 #endif
 // END BINARIES'
 
+# The platforms block gets the floors of platforms.json.
+cat > Package.swift <<'SWIFT'
+// BEGIN BINARIES (written by the shared-actions manifest writer; empty on main, filled at release tags)
+let binaries: [Target] = []
+// END BINARIES
+// BEGIN PLATFORMS (written by the shared-actions manifest writer from its platforms.json; empty on main)
+let platforms: [SupportedPlatform] = []
+// END PLATFORMS
+let package = Package(name: "swift-fixture", platforms: platforms, targets: binaries)
+SWIFT
+"$root/scripts/write-binaries.sh" path
+want="let platforms: [SupportedPlatform] = $(bash "$root/scripts/platforms.sh" manifest)"
+got="$(sed -n '/^\/\/ BEGIN PLATFORMS/,/^\/\/ END PLATFORMS/p' Package.swift | sed -n 2p)"
+[ "$got" = "$want" ] || { echo "FAIL: platforms block"; echo "$got"; exit 1; }
+[ "$(grep -c '^let platforms' Package.swift)" = 1 ] || { echo "FAIL: platforms written twice"; exit 1; }
+grep -q '^// END PLATFORMS$' Package.swift || { echo "FAIL: END PLATFORMS lost"; exit 1; }
+
 rm dist/*.zip; printf x > dist/CFixture_Plan9.artifactbundle.zip
 manifest
 if "$root/scripts/write-binaries.sh" path 2>/dev/null; then echo "FAIL: accepted an unknown family"; exit 1; fi

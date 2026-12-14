@@ -22,7 +22,7 @@ A dependency repo holds only what is specific to its library. Everything else li
 | `upstream.json` | The upstream pin, in exactly one place. Untagged upstream: `{ "repository": "<url>", "branch": "<branch>", "revision": "<40-char sha>" }`. Tagged upstream: `{ "repository": "https://github.com/<owner>/<repo>", "tag": "<tag>" }`, plus `"versioning"` when the tags are not semantic versions, for example `"versioning": "regex:^VER-(?<major>[0-9]+)-(?<minor>[0-9]+)-(?<patch>[0-9]+)$"` (keys in this order; write character classes like `[0-9]`, not `\\d`, so the value needs no escaping) |
 | `Scripts/upstream-version.sh` | Prints only the upstream `MAJOR.MINOR[.PATCH]` of the pin on stdout, without a `v` prefix. It runs first in the release run, on a bare Ubuntu checkout before any compile script, so it reads `upstream.json` and fetches what it needs itself (for example one source file at the pinned revision with `curl`) |
 | `Scripts/compile-apple.sh`, `compile-linux.sh`, `compile-windows.ps1` | One per covered family. The families a repo covers are the compile scripts it has |
-| `Package.swift` | Products, wrapper targets and `platforms: [.macOS(.v15), .iOS(.v18), .tvOS(.v26), .visionOS(.v26)]` (the floors; Apple simulator tests need them). The binaries block between the markers stays empty on `main` |
+| `Package.swift` | Products, wrapper targets and `platforms: platforms`. The binaries block and the platforms block between their markers stay empty on `main`; the manifest writer fills them (the platforms from `platforms.json`, see [Build platforms](#build-platforms)) |
 | `Sources/`, `Tests/` | Swift wrapper and tests; tests carry their own fixtures |
 | `LICENSES/` | License and notice text of every library packaged; copied into every archive |
 | `README.md` | What the package provides; links to this page |
@@ -38,7 +38,7 @@ A compile script writes, for each binary target it produces, `build/<Target>_<Fa
 | Windows | `x86_64-unknown-windows-msvc` |
 
 Rules every compile script follows:
-- **Floors:** build at the platform floors: macOS 15, iOS 18, tvOS 26, visionOS 26 (arm64 only, device and `-simulator` triples), Linux x86_64 on Ubuntu 24.04 (glibc 2.39), Windows x86_64 (Windows 10).
+- **Floors:** build at the platform floors of [`platforms.json`](#build-platforms). Apple compile scripts take their triples, clang targets, SDKs and floors from `"$FRB_SHARED_ACTIONS/scripts/platforms.sh" apple-triples` (one line per triple: `<folder> <clang target> <sdk> <floor>`; arm64 only, device and `-simulator` triples) and never write a version themselves; the build action sets `FRB_SHARED_ACTIONS`. Linux x86_64 builds on the Ubuntu runner (glibc of its image), Windows x86_64 targets Windows 10.
 - **Windows C runtime:** use the DLL C runtime (`-fms-runtime-lib=dll`, i.e. `/MD`).
 - **C++:** use the platform's Swift C++ standard library (libc++ on Apple, libstdc++ on Linux, the MSVC STL on Windows).
 - **Obtaining upstream:** the script fetches the upstream source (or official binaries) at the pin itself. Fetch recursively when upstream has submodules (cimgui, cimguizmo).
@@ -65,8 +65,12 @@ To reach them, the wrapper target uses a build-tool plugin of its own repo that 
    // BEGIN BINARIES (written by the shared-actions manifest writer; empty on main, filled at release tags)
    let binaries: [Target] = []
    // END BINARIES
+
+   // BEGIN PLATFORMS (written by the shared-actions manifest writer from its platforms.json; empty on main)
+   let platforms: [SupportedPlatform] = []
+   // END PLATFORMS
    ```
-   Its targets are `binaries + [...]`, and the wrapper target depends on `binaries.map { .target(name: $0.name) }`.
+   It passes `platforms: platforms`, its targets are `binaries + [...]`, and the wrapper target depends on `binaries.map { .target(name: $0.name) }`.
 6. Open a pull request. When `check / All checks passed` passes, merge it; the push to `main` releases the first version.
 
 Renovate (the Mend app) is installed for every org repo. Because `renovate.json` exists from the start, Renovate skips onboarding.
@@ -84,10 +88,10 @@ Some libraries compile against another library's headers and call into it (MSDFG
 `main` cannot be built as a package, because its binaries block is empty. To build and test the wrapper on your machine:
 
 ```sh
-bash Scripts/compile-apple.sh            # or compile-linux.sh; pwsh Scripts/compile-windows.ps1 on Windows
 S=<path to a shared-actions checkout at the tag in .github/workflows/dependency.yml>
+FRB_SHARED_ACTIONS="$S" bash Scripts/compile-apple.sh   # or compile-linux.sh; pwsh Scripts/compile-windows.ps1 on Windows
 bash "$S/scripts/audit-bundle.sh" && bash "$S/scripts/assemble-bundle.sh"
-bash "$S/scripts/write-binaries.sh" path # fills the block with local archive paths
+bash "$S/scripts/write-binaries.sh" path # fills both blocks: local archive paths and the platforms
 swift test
 git checkout Package.swift               # never commit a filled block
 ```
@@ -123,9 +127,21 @@ Every push to `main` (except Markdown and `docs/` changes) runs `dependency-rele
 
 Add the family's compile script (and Apple platforms to `.github/dependency.json` if they apply), then open a pull request. The next release carries the new archive, and the manifest writer adds its `#if os(...)` branch. Consumers only raise the version. The families today are Apple, Linux and Windows; Android needs a new branch in `scripts/write-binaries.sh`.
 
+## Build platforms
+
+`platforms.json` at the root of shared-actions is the only place that sets what the dependency repos build for:
+- `swift`: the Swift toolchain the Linux and Windows jobs install;
+- `runners`: the runner image of each platform family;
+- `appleFloors`: the minimum macOS, iOS, tvOS and visionOS versions. The compile scripts build for them, the audit rejects objects above them, and the manifest writer puts them into `Package.swift`.
+
+`scripts/platforms.sh` answers questions about it (`swift`, `runner <family>`, `floor <triple>`, `apple-triples`, `manifest`). Renovate updates the toolchain and the runner images; floors change by hand in a pull request.
+
 ## Updating the blueprint
 
-Cut a shared-actions release with `scripts/release-blueprint.sh <MAJOR.MINOR.PATCH> --push`. It tags a commit in which every shared-actions reference names the new tag; `main` keeps `@main`. Renovate then opens one grouped pull request in every dependency repo that moves both skeleton references to the new tag. That pull request releases a new revision of each repo.
+Nobody cuts blueprint releases by hand:
+1. **Tooling updates:** Renovate keeps shared-actions' own tooling current (GitHub actions, runner images, the Swift toolchain) in one grouped pull request and merges it once the self-test passes (`.github/renovate.json`).
+2. **Release:** once a day the release workflow checks whether `main` changed since the last release (Markdown and `docs/` excepted). If so, it tags the next patch version with `scripts/release-blueprint.sh` (a commit in which every shared-actions reference names the new tag; `main` keeps `@main`) and publishes a GitHub release with generated notes. A minor or major version, or a patch right away, is released by running the workflow by hand. Releasing at most daily keeps the cascade below within the org's runner concurrency.
+3. **Dependency repos:** Renovate opens one grouped pull request in every dependency repo that moves both skeleton references to the new tag. It merges itself once the check passes (the check runs on the Renovate branch push; its pull request does not build again) and so releases a new revision of each repo; the engine's Renovate picks those up.
 
 ## Switching the engine from an in-repo package to a dependency repo
 
