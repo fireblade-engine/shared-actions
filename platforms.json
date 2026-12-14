@@ -1,0 +1,14 @@
+{
+  "swift": "6.4.3",
+  "runners": {
+    "apple": "macos-26",
+    "linux": "ubuntu-24.04",
+    "windows": "windows-2025"
+  },
+  "appleFloors": {
+    "macOS": "15.0",
+    "iOS": "18.0",
+    "tvOS": "26.0",
+    "visionOS": "26.0"
+  }
+}

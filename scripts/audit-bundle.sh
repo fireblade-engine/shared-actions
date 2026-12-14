@@ -7,16 +7,8 @@
 # Runs from the dependency repo root in bash on any runner; the Apple check runs where otool exists.
 set -euo pipefail
 
-# The engine's platform floors per Apple OS (older of the engine's declared minimum and the agreed floor).
-floor_for() {
-  case "$1" in
-    *-apple-macosx*) echo 15.0 ;;
-    *-apple-ios*) echo 18.0 ;;
-    *-apple-tvos*) echo 26.0 ;;
-    *-apple-xros*) echo 26.0 ;;
-    *) echo "" ;;
-  esac
-}
+# The Apple platform floors come from platforms.json.
+floor_for() { bash "$(dirname "${BASH_SOURCE[0]}")/platforms.sh" floor "$1"; }
 version_gt() { [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ] && [ "$1" != "$2" ]; }
 
 failures=0
