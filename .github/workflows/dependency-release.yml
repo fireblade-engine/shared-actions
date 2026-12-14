@@ -17,6 +17,7 @@ jobs:
       release: ${{ steps.version.outputs.release }}
       version: ${{ steps.version.outputs.version }}
       matrix: ${{ steps.families.outputs.matrix }}
+      swift: ${{ steps.families.outputs.swift }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -26,11 +27,13 @@ jobs:
         name: Families from the compile scripts present
         run: |
           entries=()
-          [ -f Scripts/compile-apple.sh ] && entries+=('{"family":"apple","os":"macos-26","label":"Apple"}')
-          [ -f Scripts/compile-linux.sh ] && entries+=('{"family":"linux","os":"ubuntu-24.04","label":"Linux"}')
-          [ -f Scripts/compile-windows.ps1 ] && entries+=('{"family":"windows","os":"windows-2025","label":"Windows"}')
+          runner() { bash .shared/scripts/platforms.sh runner "$1"; }
+          [ -f Scripts/compile-apple.sh ] && entries+=("{\"family\":\"apple\",\"os\":\"$(runner apple)\",\"label\":\"Apple\"}")
+          [ -f Scripts/compile-linux.sh ] && entries+=("{\"family\":\"linux\",\"os\":\"$(runner linux)\",\"label\":\"Linux\"}")
+          [ -f Scripts/compile-windows.ps1 ] && entries+=("{\"family\":\"windows\",\"os\":\"$(runner windows)\",\"label\":\"Windows\"}")
           [ ${#entries[@]} -gt 0 ] || { echo "no Scripts/compile-<family> script found" >&2; exit 1; }
           echo "matrix={\"include\":[$(IFS=,; echo "${entries[*]}")]}" >> "$GITHUB_OUTPUT"
+          echo "swift=$(bash .shared/scripts/platforms.sh swift)" >> "$GITHUB_OUTPUT"
       - id: version
         name: Already released? Next version
         run: |
@@ -138,7 +141,7 @@ jobs:
       - name: Install Swift
         if: matrix.family != 'apple'
         uses: compnerd/gha-setup-swift@v0.5.1
-        with: { swift-version: swift-6.4.3-release, swift-build: 6.4.3-RELEASE }
+        with: { swift-version: "swift-${{ needs.plan.outputs.swift }}-release", swift-build: "${{ needs.plan.outputs.swift }}-RELEASE" }
       - name: Resolve, build and test the published tag without credentials
         shell: bash
         run: |

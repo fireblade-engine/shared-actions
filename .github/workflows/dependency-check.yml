@@ -13,13 +13,16 @@ jobs:
       matrix: ${{ steps.find.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: fireblade-engine/shared-actions, ref: main, path: .shared }
       - id: find
         name: Families from the compile scripts present
         run: |
           entries=()
-          [ -f Scripts/compile-apple.sh ] && entries+=('{"family":"apple","os":"macos-26","label":"Apple"}')
-          [ -f Scripts/compile-linux.sh ] && entries+=('{"family":"linux","os":"ubuntu-24.04","label":"Linux"}')
-          [ -f Scripts/compile-windows.ps1 ] && entries+=('{"family":"windows","os":"windows-2025","label":"Windows"}')
+          runner() { bash .shared/scripts/platforms.sh runner "$1"; }
+          [ -f Scripts/compile-apple.sh ] && entries+=("{\"family\":\"apple\",\"os\":\"$(runner apple)\",\"label\":\"Apple\"}")
+          [ -f Scripts/compile-linux.sh ] && entries+=("{\"family\":\"linux\",\"os\":\"$(runner linux)\",\"label\":\"Linux\"}")
+          [ -f Scripts/compile-windows.ps1 ] && entries+=("{\"family\":\"windows\",\"os\":\"$(runner windows)\",\"label\":\"Windows\"}")
           [ ${#entries[@]} -gt 0 ] || { echo "no Scripts/compile-<family> script found" >&2; exit 1; }
           echo "matrix={\"include\":[$(IFS=,; echo "${entries[*]}")]}" >> "$GITHUB_OUTPUT"
   build:
