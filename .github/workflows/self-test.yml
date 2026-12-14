@@ -1,11 +1,25 @@
 name: self-test
 on:
   pull_request:
-  push: { branches: [main] }
+  push: { branches: [main, "renovate/**"] }
 permissions: { contents: read }
 jobs:
+  platforms:
+    name: Read the build platforms
+    runs-on: ubuntu-24.04
+    outputs:
+      scripts: ${{ steps.matrix.outputs.scripts }}
+      action: ${{ steps.matrix.outputs.action }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: matrix
+        name: Matrices from platforms.json
+        run: |
+          r() { bash scripts/platforms.sh runner "$1"; }
+          echo "scripts={\"include\":[{\"os\":\"$(r apple)\",\"label\":\"macOS\"},{\"os\":\"$(r linux)\",\"label\":\"Linux\"},{\"os\":\"$(r windows)\",\"label\":\"Windows\"}]}" >> "$GITHUB_OUTPUT"
+          echo "action={\"include\":[{\"os\":\"$(r apple)\",\"family\":\"apple\",\"label\":\"Apple\"},{\"os\":\"$(r linux)\",\"family\":\"linux\",\"label\":\"Linux\"},{\"os\":\"$(r windows)\",\"family\":\"windows\",\"label\":\"Windows\"}]}" >> "$GITHUB_OUTPUT"
   lint:
-    name: Lint workflows, scripts and Renovate preset
+    name: Lint workflows, scripts and Renovate presets
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -16,17 +30,14 @@ jobs:
       - name: shellcheck
         run: |
           git ls-files -z '*.sh' | xargs -0 -r shellcheck
-      - name: Renovate preset
-        run: npx --yes --package renovate@45.3.2 renovate-config-validator --strict renovate/dependency-repo.json
+      - name: Renovate presets
+        run: npx --yes --package renovate@45.3.2 renovate-config-validator --strict renovate/dependency-repo.json .github/renovate.json
   scripts:
     name: "Script self-tests · ${{ matrix.label }}"
+    needs: platforms
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { os: macos-26, label: macOS }
-          - { os: ubuntu-24.04, label: Linux }
-          - { os: windows-2025, label: Windows }
+      matrix: ${{ fromJSON(needs.platforms.outputs.scripts) }}
     runs-on: ${{ matrix.os }}
     defaults: { run: { shell: bash } }
     steps:
@@ -35,15 +46,20 @@ jobs:
         run: for t in tests/*-test.sh; do echo "== $t"; bash "$t"; done
   action:
     name: "Build and test fixture · ${{ matrix.label }}"
+    needs: platforms
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { os: macos-26, family: apple, label: Apple }
-          - { os: ubuntu-24.04, family: linux, label: Linux }
-          - { os: windows-2025, family: windows, label: Windows }
+      matrix: ${{ fromJSON(needs.platforms.outputs.action) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./actions/dependency-build
         with: { family: "${{ matrix.family }}", path: tests/fixture-repo }
+  result:
+    name: All checks passed
+    # One stable check name for the main ruleset and Renovate's automerge.
+    needs: [lint, scripts, action]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - run: test "${{ needs.lint.result }}" = success && test "${{ needs.scripts.result }}" = success && test "${{ needs.action.result }}" = success

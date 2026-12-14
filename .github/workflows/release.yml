@@ -1,0 +1,38 @@
+name: release
+# Every push to main releases a new patch version of the blueprint (release-blueprint.sh: a tag whose
+# shared-actions references name itself) and publishes a GitHub release with generated notes. Renovate then
+# moves the dependency repos to it. A minor or major version is released by running this workflow by hand.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "MAJOR.MINOR.PATCH to release instead of the next patch version"
+        required: true
+permissions: { contents: read }
+concurrency: { group: release, cancel-in-progress: false }
+jobs:
+  release:
+    name: Release the blueprint
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - id: version
+        name: Next version
+        env: { REQUESTED: "${{ inputs.version }}" }
+        run: |
+          latest=$(git tag -l | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          if [ -n "$REQUESTED" ]; then version="$REQUESTED"
+          else IFS=. read -r major minor patch <<<"$latest"; version="$major.$minor.$((patch + 1))"; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"; echo "previous=$latest" >> "$GITHUB_OUTPUT"
+      - name: Tag the release
+        run: bash scripts/release-blueprint.sh "${{ steps.version.outputs.version }}" --push
+      - name: Publish the GitHub release with generated notes
+        run: |
+          gh release create "${{ steps.version.outputs.version }}" --verify-tag --generate-notes \
+            --notes-start-tag "${{ steps.version.outputs.previous }}" --title "${{ steps.version.outputs.version }}"
