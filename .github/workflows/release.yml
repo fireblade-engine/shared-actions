@@ -1,16 +1,16 @@
 name: release
-# Every push to main releases a new patch version of the blueprint (release-blueprint.sh: a tag whose
-# shared-actions references name itself) and publishes a GitHub release with generated notes. Renovate then
-# moves the dependency repos to it. A minor or major version is released by running this workflow by hand.
+# Once a day, if main changed since the last release (Markdown and docs/ excepted), releases the next patch
+# version of the blueprint (release-blueprint.sh: a tag whose shared-actions references name itself) and
+# publishes a GitHub release with generated notes. Renovate then moves the dependency repos to it; releasing at
+# most daily keeps their rebuilds within the org's runner concurrency. A minor or major version, or a patch
+# right away, is released by running this workflow by hand.
 on:
-  push:
-    branches: [main]
-    paths-ignore: ["**.md", "docs/**"]
+  schedule: [{ cron: "0 4 * * *" }]
   workflow_dispatch:
     inputs:
       version:
-        description: "MAJOR.MINOR.PATCH to release instead of the next patch version"
-        required: true
+        description: "MAJOR.MINOR.PATCH to release instead of the next patch version (empty: next patch)"
+        required: false
 permissions: { contents: read }
 concurrency: { group: release, cancel-in-progress: false }
 jobs:
@@ -27,12 +27,18 @@ jobs:
         env: { REQUESTED: "${{ inputs.version }}" }
         run: |
           latest=$(git tag -l | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          # A release commit's parent is the main commit it released.
+          if [ -z "$REQUESTED" ] && git diff --quiet "$latest^" HEAD -- . ':!*.md' ':!docs'; then
+            echo "nothing to release since $latest"; echo "version=" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           if [ -n "$REQUESTED" ]; then version="$REQUESTED"
           else IFS=. read -r major minor patch <<<"$latest"; version="$major.$minor.$((patch + 1))"; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"; echo "previous=$latest" >> "$GITHUB_OUTPUT"
       - name: Tag the release
+        if: steps.version.outputs.version != ''
         run: bash scripts/release-blueprint.sh "${{ steps.version.outputs.version }}" --push
       - name: Publish the GitHub release with generated notes
+        if: steps.version.outputs.version != ''
         run: |
           gh release create "${{ steps.version.outputs.version }}" --verify-tag --generate-notes \
             --notes-start-tag "${{ steps.version.outputs.previous }}" --title "${{ steps.version.outputs.version }}"

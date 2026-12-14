@@ -139,9 +139,9 @@ Add the family's compile script (and Apple platforms to `.github/dependency.json
 ## Updating the blueprint
 
 Nobody cuts blueprint releases by hand:
-1. **Tooling updates:** Renovate keeps shared-actions' own tooling current (GitHub actions, runner images, the Swift toolchain) and merges each update once the self-test passes (`.github/renovate.json`).
-2. **Release:** every push to `main` (Markdown and `docs/` excepted) runs the release workflow. It tags the next patch version with `scripts/release-blueprint.sh` (a commit in which every shared-actions reference names the new tag; `main` keeps `@main`) and publishes a GitHub release with generated notes. A minor or major version is released by running the workflow by hand with that version.
-3. **Dependency repos:** Renovate opens one grouped pull request in every dependency repo that moves both skeleton references to the new tag. It merges itself once the check passes and so releases a new revision of each repo; the engine's Renovate picks those up.
+1. **Tooling updates:** Renovate keeps shared-actions' own tooling current (GitHub actions, runner images, the Swift toolchain) in one grouped pull request and merges it once the self-test passes (`.github/renovate.json`).
+2. **Release:** once a day the release workflow checks whether `main` changed since the last release (Markdown and `docs/` excepted). If so, it tags the next patch version with `scripts/release-blueprint.sh` (a commit in which every shared-actions reference names the new tag; `main` keeps `@main`) and publishes a GitHub release with generated notes. A minor or major version, or a patch right away, is released by running the workflow by hand. Releasing at most daily keeps the cascade below within the org's runner concurrency.
+3. **Dependency repos:** Renovate opens one grouped pull request in every dependency repo that moves both skeleton references to the new tag. It merges itself once the check passes (the check runs on the Renovate branch push; its pull request does not build again) and so releases a new revision of each repo; the engine's Renovate picks those up.
 
 ## Switching the engine from an in-repo package to a dependency repo
 
