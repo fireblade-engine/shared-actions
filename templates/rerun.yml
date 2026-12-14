@@ -1,0 +1,10 @@
+# Copied unchanged into every dependency repo as .github/workflows/rerun.yml (skeleton file).
+# Reruns check and release jobs that never got a runner; Renovate moves the @<tag> reference with the others.
+name: rerun
+on:
+  workflow_run: { workflows: [dependency], types: [completed] }
+permissions: { contents: read }
+jobs:
+  rerun:
+    permissions: { actions: write, contents: read }
+    uses: fireblade-engine/shared-actions/.github/workflows/rerun-unstarted.yml@main
