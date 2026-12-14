@@ -18,10 +18,14 @@ jobs:
     name: Release the blueprint
     runs-on: ubuntu-24.04
     permissions: { contents: write }
-    env: { GH_TOKEN: "${{ github.token }}" }
+    # RELEASE_TOKEN: a fine-grained token for this repo with Contents and Workflows write. The release commit
+    # rewrites the shared-actions references in .github/workflows/, which the built-in GITHUB_TOKEN may never push.
+    env: { GH_TOKEN: "${{ secrets.RELEASE_TOKEN }}" }
     steps:
+      - name: Require the release token
+        run: test -n "$GH_TOKEN" || { echo "::error::secret RELEASE_TOKEN is missing (Contents + Workflows write on shared-actions)"; exit 1; }
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
+        with: { fetch-depth: 0, token: "${{ secrets.RELEASE_TOKEN }}" }
       - id: version
         name: Next version
         env: { REQUESTED: "${{ inputs.version }}" }
