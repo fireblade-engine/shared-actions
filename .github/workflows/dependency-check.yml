@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
-        with: { repository: fireblade-engine/shared-actions, ref: main, path: .shared }
+        with: { repository: fireblade-engine/shared-actions, ref: 1.2.3, path: .shared }
       - id: find
         name: Families from the compile scripts present
         run: |
@@ -38,7 +38,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: fireblade-engine/shared-actions/actions/dependency-build@main
+      - uses: fireblade-engine/shared-actions/actions/dependency-build@1.2.3
         with: { family: "${{ matrix.family }}", test-scope: host }
   result:
     name: All checks passed

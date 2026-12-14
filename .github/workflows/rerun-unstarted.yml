@@ -21,7 +21,7 @@ jobs:
       RUN: ${{ github.event.workflow_run.id }}
     steps:
       - uses: actions/checkout@v4
-        with: { repository: fireblade-engine/shared-actions, ref: main, path: .shared }
+        with: { repository: fireblade-engine/shared-actions, ref: 1.2.3, path: .shared }
       - name: Rerun while jobs never got a runner
         run: |
           run() { gh api "repos/$REPO/actions/runs/$RUN" --jq "$1"; }
