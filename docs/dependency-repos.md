@@ -47,7 +47,18 @@ Rules every compile script follows:
 - **Linux:** compile with `-fPIC`; archives end up in dynamic products and plugins.
 - **Tests:** an old `*Tester` executable becomes a test in `Tests/`; `dependency-build` runs `swift test`, and on Apple the simulator tests and device links of `.github/dependency.json`. The check (`test-scope: host`) skips the simulators; the release tests them once, on the draft archives.
 
-The shared audit helper rejects Apple objects whose minimum OS is above the floor, Windows libraries built with `/MT`, and libc++ on Linux or Windows. The Linux and Windows floors come from the runners (Ubuntu 24.04, Windows 10 targets), not from a check.
+The shared audit helper rejects Apple objects whose minimum OS is above the floor (executables too, see [Tool repos](#tool-repos)), Windows libraries built with `/MT`, and libc++ on Linux or Windows. The Linux and Windows floors come from the runners (Ubuntu 24.04, Windows 10 targets), not from a check.
+
+## Tool repos
+
+A repo may ship an executable instead of a library (a build tool the engine downloads). It follows the blueprint with these differences:
+
+- **Executable artifact:** a compile script writes `build/<Name>_<Family>/<triple>/<Name>[.exe]` and no `include/`. The assemble helper then writes an executable bundle: key `<Name>`, `"type": "executable"`, variant `bin/<triple>/<Name>[.exe]`; the zip is still `<Name>_<Family>.artifactbundle.zip`. The audit checks Apple `minos` against the floor, no dynamic `libswift*` on Linux (build with `--static-swift-stdlib`), and a PE x86_64 image on Windows. Windows executables load the Swift runtime DLLs from the toolchain.
+- **Stub manifest:** `Package.swift` holds only the BINARIES markers and no products, targets or tests (`tests/fixture-tool/` is the example), so the manifest writer and the release commit work as for libraries. `.github/dependency.json` is `[]`.
+- **Smoke test instead of unit tests:** `swift test` runs only when the repo has a `Tests/` folder. Wherever tests run, `dependency-build` also runs every executable artifact with `--help` on its host; the release publishes only if every host passes. The verify job always runs `swift package resolve`, and `swift build` and `swift test` only with `Tests/`.
+- **Versioning without upstream:** no `upstream.json`; the draft notes name only the source commit. `Scripts/upstream-version.sh` prints the `MAJOR.MINOR` kept in a `VERSION` file. With an upstream (`upstream.json`), the tool repo behaves like a library repo.
+- **Immutable releases:** turn on the repo setting "Immutable releases", so a published tag and its assets never change; consumers pin the version and the release commit SHA and take the checksum from that commit's `Package.swift`.
+- **Lint:** a tool repo may add a `lint` workflow of its own. Make it a required check next to `check / All checks passed`.
 
 ## Runtime files
 
@@ -115,7 +126,7 @@ Every push to `main` (except Markdown and `docs/` changes) runs `dependency-rele
 
 1. **Plan:** if the pushed source equals the source of the highest release (the tree of the release commit's parent), stop. Otherwise the version is computed: upstream `MAJOR.MINOR`, `PATCH = upstream patch × 100 + revision`. For example, stb_image v2.30 gives 2.30.0, then 2.30.1; Assimp 6.0.2 gives 6.0.200. The 100th release of one upstream version fails and a person decides.
 2. **Build:** every family on its runner (macOS, Ubuntu 24.04, Windows); compile, assemble and audit, no tests.
-3. **Draft:** a draft GitHub release with one `<Target>_<Family>.artifactbundle.zip` per family and its `.sha256`. The notes name the upstream pin and the source commit.
+3. **Draft:** a draft GitHub release with one `<Target>_<Family>.artifactbundle.zip` per family and its `.sha256`. The notes start with the upstream pin and the source commit, followed by the generated notes: the pull requests merged since the previous release, grouped by the repo's `.github/release.yml` if it has one.
 4. **Test:** each runner downloads the archives from the draft, verifies the checksums, and runs the repo's tests against them: desktop, Apple simulators, and Apple device links.
 5. **Publish:** a release commit on top of the tested commit fills the binaries block with the final asset URLs and checksums. The draft is published with its tag on that commit. The commit lives only under the tag; `main` never changes.
 6. **Verify:** each runner clones the tag without credentials and runs `swift build` and `swift test`.

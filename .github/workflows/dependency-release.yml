@@ -16,6 +16,7 @@ jobs:
     outputs:
       release: ${{ steps.version.outputs.release }}
       version: ${{ steps.version.outputs.version }}
+      previous: ${{ steps.version.outputs.previous }}
       matrix: ${{ steps.families.outputs.matrix }}
       swift: ${{ steps.families.outputs.swift }}
     steps:
@@ -44,6 +45,7 @@ jobs:
             echo "Source of $latest is unchanged; nothing to release."
             echo "release=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
+          echo "previous=$latest" >> "$GITHUB_OUTPUT"   # start of the generated notes; empty for the first release
           upstream=$(bash Scripts/upstream-version.sh)
           version=$(bash .shared/scripts/next-version.sh "$upstream" <<<"$tags")
           echo "Upstream $upstream -> release $version"
@@ -70,7 +72,7 @@ jobs:
     needs: [plan, build]
     runs-on: ubuntu-24.04
     permissions: { contents: write }
-    env: { GH_TOKEN: "${{ github.token }}", VERSION: "${{ needs.plan.outputs.version }}" }
+    env: { GH_TOKEN: "${{ github.token }}", VERSION: "${{ needs.plan.outputs.version }}", PREVIOUS: "${{ needs.plan.outputs.previous }}" }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -81,9 +83,14 @@ jobs:
           if [ "$state" = false ]; then echo "::error::Release $VERSION is already published; a newer run released this version"; exit 1; fi
           if [ "$state" = true ]; then gh release delete "$VERSION" --yes; fi   # a leftover draft of a failed run
           (cd dist && for f in *.zip; do sha256sum "$f" > "$f.sha256"; done)
-          pin=$(jq -r '[(.upstreams // [.])[] | "\(.repository) @ \(.revision // .tag)"] | join(", ")' upstream.json)
+          notes="Source commit ${GITHUB_SHA}."
+          # A tool repo without an upstream has no upstream.json.
+          if [ -f upstream.json ]; then
+            pin=$(jq -r '[(.upstreams // [.])[] | "\(.repository) @ \(.revision // .tag)"] | join(", ")' upstream.json)
+            notes="Packages upstream $pin (source commit ${GITHUB_SHA})."
+          fi
           gh release create "$VERSION" dist/*.zip dist/*.sha256 --draft --title "$VERSION" \
-            --notes "Packages upstream $pin (source commit ${GITHUB_SHA})."
+            --notes "$notes" --generate-notes ${PREVIOUS:+--notes-start-tag "$PREVIOUS"}
 
   test:
     name: "Test draft archives · ${{ matrix.label }}"
@@ -163,7 +170,8 @@ jobs:
         shell: bash
         run: |
           git clone -q --depth 1 --branch "${{ needs.plan.outputs.version }}" "https://github.com/${GITHUB_REPOSITORY}.git" published
-          cd published && swift build && swift test
+          cd published && swift package resolve
+          if [ -d Tests ]; then swift build && swift test; fi
 
   report:
     name: Report failure
