@@ -26,7 +26,7 @@ jobs:
       - name: Require the release deploy key
         env: { KEY: "${{ secrets.RELEASE_DEPLOY_KEY }}" }
         run: test -n "$KEY" || { echo "::error::secret RELEASE_DEPLOY_KEY is missing (a write deploy key of shared-actions)"; exit 1; }
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0, ssh-key: "${{ secrets.RELEASE_DEPLOY_KEY }}" }
       - id: version
         name: Next version

@@ -16,8 +16,8 @@ jobs:
     outputs:
       matrix: ${{ steps.find.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with: { repository: fireblade-engine/shared-actions, ref: main, path: .shared }
       - id: find
         name: Families from the compile scripts present
@@ -37,7 +37,7 @@ jobs:
       matrix: ${{ fromJSON(needs.families.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: fireblade-engine/shared-actions/actions/dependency-build@main
         with: { family: "${{ matrix.family }}", test-scope: host }
   result:
