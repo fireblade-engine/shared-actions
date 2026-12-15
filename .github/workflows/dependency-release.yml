@@ -16,6 +16,7 @@ jobs:
     outputs:
       release: ${{ steps.version.outputs.release }}
       version: ${{ steps.version.outputs.version }}
+      previous: ${{ steps.version.outputs.previous }}
       matrix: ${{ steps.families.outputs.matrix }}
       swift: ${{ steps.families.outputs.swift }}
     steps:
@@ -44,6 +45,7 @@ jobs:
             echo "Source of $latest is unchanged; nothing to release."
             echo "release=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
+          echo "previous=$latest" >> "$GITHUB_OUTPUT"   # start of the generated notes; empty for the first release
           upstream=$(bash Scripts/upstream-version.sh)
           version=$(bash .shared/scripts/next-version.sh "$upstream" <<<"$tags")
           echo "Upstream $upstream -> release $version"
@@ -70,7 +72,7 @@ jobs:
     needs: [plan, build]
     runs-on: ubuntu-24.04
     permissions: { contents: write }
-    env: { GH_TOKEN: "${{ github.token }}", VERSION: "${{ needs.plan.outputs.version }}" }
+    env: { GH_TOKEN: "${{ github.token }}", VERSION: "${{ needs.plan.outputs.version }}", PREVIOUS: "${{ needs.plan.outputs.previous }}" }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -87,7 +89,8 @@ jobs:
             pin=$(jq -r '"\(.repository) @ \(.revision // .tag)"' upstream.json)
             notes="Packages upstream $pin (source commit ${GITHUB_SHA})."
           fi
-          gh release create "$VERSION" dist/*.zip dist/*.sha256 --draft --title "$VERSION" --notes "$notes"
+          gh release create "$VERSION" dist/*.zip dist/*.sha256 --draft --title "$VERSION" \
+            --notes "$notes" --generate-notes ${PREVIOUS:+--notes-start-tag "$PREVIOUS"}
 
   test:
     name: "Test draft archives · ${{ matrix.label }}"

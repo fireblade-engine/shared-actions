@@ -126,7 +126,7 @@ Every push to `main` (except Markdown and `docs/` changes) runs `dependency-rele
 
 1. **Plan:** if the pushed source equals the source of the highest release (the tree of the release commit's parent), stop. Otherwise the version is computed: upstream `MAJOR.MINOR`, `PATCH = upstream patch × 100 + revision`. For example, stb_image v2.30 gives 2.30.0, then 2.30.1; Assimp 6.0.2 gives 6.0.200. The 100th release of one upstream version fails and a person decides.
 2. **Build:** every family on its runner (macOS, Ubuntu 24.04, Windows); compile, assemble and audit, no tests.
-3. **Draft:** a draft GitHub release with one `<Target>_<Family>.artifactbundle.zip` per family and its `.sha256`. The notes name the upstream pin and the source commit.
+3. **Draft:** a draft GitHub release with one `<Target>_<Family>.artifactbundle.zip` per family and its `.sha256`. The notes start with the upstream pin and the source commit, followed by the generated notes: the pull requests merged since the previous release, grouped by the repo's `.github/release.yml` if it has one.
 4. **Test:** each runner downloads the archives from the draft, verifies the checksums, and runs the repo's tests against them: desktop, Apple simulators, and Apple device links.
 5. **Publish:** a release commit on top of the tested commit fills the binaries block with the final asset URLs and checksums. The draft is published with its tag on that commit. The commit lives only under the tag; `main` never changes.
 6. **Verify:** each runner clones the tag without credentials and runs `swift build` and `swift test`.
