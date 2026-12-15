@@ -82,7 +82,7 @@ let binaries: [Target] = []
 // BEGIN PLATFORMS (written by the shared-actions manifest writer from its platforms.json; empty on main)
 let platforms: [SupportedPlatform] = []
 // END PLATFORMS
-let package = Package(name: "swift-fixture", platforms: platforms, targets: binaries)
+let package = Package(name: "swift-fixture", platforms: platforms.isEmpty ? nil : platforms, targets: binaries)
 SWIFT
 "$root/scripts/write-binaries.sh" path
 want="let platforms: [SupportedPlatform] = $(bash "$root/scripts/platforms.sh" manifest)"
