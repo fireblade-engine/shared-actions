@@ -81,7 +81,7 @@ jobs:
           if [ "$state" = false ]; then echo "::error::Release $VERSION is already published; a newer run released this version"; exit 1; fi
           if [ "$state" = true ]; then gh release delete "$VERSION" --yes; fi   # a leftover draft of a failed run
           (cd dist && for f in *.zip; do sha256sum "$f" > "$f.sha256"; done)
-          pin=$(jq -r '"\(.repository) @ \(.revision // .tag)"' upstream.json)
+          pin=$(jq -r '[(.upstreams // [.])[] | "\(.repository) @ \(.revision // .tag)"] | join(", ")' upstream.json)
           gh release create "$VERSION" dist/*.zip dist/*.sha256 --draft --title "$VERSION" \
             --notes "Packages upstream $pin (source commit ${GITHUB_SHA})."
 
