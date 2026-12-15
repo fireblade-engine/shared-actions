@@ -86,7 +86,7 @@ jobs:
           notes="Source commit ${GITHUB_SHA}."
           # A tool repo without an upstream has no upstream.json.
           if [ -f upstream.json ]; then
-            pin=$(jq -r '"\(.repository) @ \(.revision // .tag)"' upstream.json)
+            pin=$(jq -r '[(.upstreams // [.])[] | "\(.repository) @ \(.revision // .tag)"] | join(", ")' upstream.json)
             notes="Packages upstream $pin (source commit ${GITHUB_SHA})."
           fi
           gh release create "$VERSION" dist/*.zip dist/*.sha256 --draft --title "$VERSION" \
