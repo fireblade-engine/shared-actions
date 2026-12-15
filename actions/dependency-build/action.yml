@@ -91,7 +91,7 @@ runs:
             while read -r path; do
               echo "== $path --help"
               "$(dirname "$info")/$path" --help
-            done < <(jq -r --arg t "$triple" '.artifacts[] | select(.type == "executable") | .variants[] | select(.supportedTriples[0] == $t) | .path' "$info")
+            done < <(jq -r --arg t "$triple" '.artifacts[] | select(.type == "executable") | .variants[] | select(.supportedTriples[0] == $t) | .path' "$info" | tr -d '\r')  # jq on Windows ends lines with CRLF
           done
         done
     - name: Test on the host system
