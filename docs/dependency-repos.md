@@ -23,7 +23,7 @@ A dependency repo holds only what is specific to its library. Everything else li
 | `upstream.json` | The upstream pin, in exactly one place. Untagged upstream: `{ "repository": "<url>", "branch": "<branch>", "revision": "<40-char sha>" }`. Tagged upstream: `{ "repository": "https://github.com/<owner>/<repo>", "tag": "<tag>" }`, plus `"versioning"` when the tags are not semantic versions, for example `"versioning": "regex:^VER-(?<major>[0-9]+)-(?<minor>[0-9]+)-(?<patch>[0-9]+)$"` (keys in this order; write character classes like `[0-9]`, not `\\d`, so the value needs no escaping). A package of several upstreams uses `{ "upstreams": [ <entry>, ... ] }`, each entry in one of the two forms above; how the updates are grouped and timed goes into that repo's `renovate.json` |
 | `Scripts/upstream-version.sh` | Prints only the upstream `MAJOR.MINOR[.PATCH]` of the pin on stdout, without a `v` prefix. It runs first in the release run, on a bare Ubuntu checkout before any compile script, so it reads `upstream.json` and fetches what it needs itself (for example one source file at the pinned revision with `curl`) |
 | `Scripts/compile-apple.sh`, `compile-linux.sh`, `compile-windows.ps1` | One per covered family. The families a repo covers are the compile scripts it has |
-| `Package.swift` | Products, wrapper targets and `platforms: platforms`. The binaries block and the platforms block between their markers stay empty on `main`; the manifest writer fills them (the platforms from `platforms.json`, see [Build platforms](#build-platforms)) |
+| `Package.swift` | Products, wrapper targets and `platforms: platforms.isEmpty ? nil : platforms` (SwiftPM rejects an empty list). The binaries block and the platforms block between their markers stay empty on `main`; the manifest writer fills them (the platforms from `platforms.json`, see [Build platforms](#build-platforms)) |
 | `Sources/`, `Tests/` | Swift wrapper and tests; tests carry their own fixtures |
 | `LICENSES/` | License and notice text of every library packaged; copied into every archive |
 | `README.md` | What the package provides; links to this page |
@@ -82,7 +82,7 @@ To reach them, the wrapper target uses a build-tool plugin of its own repo that 
    let platforms: [SupportedPlatform] = []
    // END PLATFORMS
    ```
-   It passes `platforms: platforms`, its targets are `binaries + [...]`, and the wrapper target depends on `binaries.map { .target(name: $0.name) }`.
+   It passes `platforms: platforms.isEmpty ? nil : platforms, // SwiftPM rejects an empty list`, its targets are `binaries + [...]`, and the wrapper target depends on `binaries.map { .target(name: $0.name) }`.
 6. Open a pull request. When `check / All checks passed` passes, merge it; the push to `main` releases the first version.
 
 Renovate (the Mend app) is installed for every org repo. Because `renovate.json` exists from the start, Renovate skips onboarding.

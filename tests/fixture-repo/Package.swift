@@ -11,7 +11,7 @@ let platforms: [SupportedPlatform] = []
 
 let package = Package(
     name: "swift-fixture",
-    platforms: platforms,
+    platforms: platforms.isEmpty ? nil : platforms, // SwiftPM rejects an empty list
     products: [.library(name: "Fixture", targets: ["Fixture"])],
     targets: binaries + [
         .target(name: "Fixture", dependencies: binaries.map { .target(name: $0.name) }),
