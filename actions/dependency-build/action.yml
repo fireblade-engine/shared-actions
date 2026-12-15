@@ -98,7 +98,8 @@ runs:
       if: inputs.test-scope != 'none'
       shell: bash
       working-directory: ${{ inputs.path }}
-      run: swift test
+      # A repo without Tests/ (a tool repo) is tested by running its executable above.
+      run: if [ -d Tests ]; then swift test; else echo "no Tests/; skipping swift test"; fi
     - name: Test in Apple simulators and link for Apple devices
       if: inputs.family == 'apple' && inputs.test-scope != 'none'
       shell: bash

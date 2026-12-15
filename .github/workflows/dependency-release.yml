@@ -163,7 +163,8 @@ jobs:
         shell: bash
         run: |
           git clone -q --depth 1 --branch "${{ needs.plan.outputs.version }}" "https://github.com/${GITHUB_REPOSITORY}.git" published
-          cd published && swift build && swift test
+          cd published && swift package resolve
+          if [ -d Tests ]; then swift build && swift test; fi
 
   report:
     name: Report failure
