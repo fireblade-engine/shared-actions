@@ -72,7 +72,7 @@
         "swift"
       ],
       "matchPackageNames": [
-        "/^https://github\\.com/fireblade-engine/swift-/"
+        "/^(https://github\\.com/)?fireblade-engine/swift-/"
       ],
       "automerge": true,
       "automergeType": "pr",
