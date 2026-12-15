@@ -3,6 +3,8 @@
 # static-library artifact bundle. Layout read: build/<target>/include/ (headers + module.modulemap)
 # and build/<target>/<triple>/<one static library>, plus an optional build/<target>/runtime/ of files the wrapper
 # loads at run time (copied as is, see docs/dependency-repos.md). The repo's LICENSES/ is copied into every bundle.
+# A target folder without include/ is an executable artifact: build/<Name>_<Family>/<triple>/<Name>[.exe] becomes the
+# variant bin/<triple>/<Name>[.exe] under the key <Name> ("type": "executable"); the zip keeps the folder name.
 # Runs from the dependency repo root, in bash on macOS, Linux and Windows (Git Bash); zips with cmake.
 set -euo pipefail
 
@@ -12,6 +14,31 @@ mkdir -p dist
 
 for target_dir in build/*/; do
   target="$(basename "$target_dir")"
+  if [ ! -d "$target_dir/include" ]; then
+    name="${target%_*}"
+    staging="$(mktemp -d)"
+    bundle="$staging/$target.artifactbundle"
+    mkdir -p "$bundle/bin"
+    cp -R LICENSES "$bundle/LICENSES"
+    variants=()
+    for triple_dir in "$target_dir"*/; do
+      triple="$(basename "$triple_dir")"
+      exe=""
+      for candidate in "$triple_dir$name" "$triple_dir$name.exe"; do [ -f "$candidate" ] && exe="$candidate"; done
+      [ -n "$exe" ] || { echo "error: $target/$triple has no executable $name" >&2; exit 1; }
+      mkdir -p "$bundle/bin/$triple"
+      cp "$exe" "$bundle/bin/$triple/"
+      variants+=("{\"path\":\"bin/$triple/$(basename "$exe")\",\"supportedTriples\":[\"$triple\"]}")
+    done
+    [ ${#variants[@]} -gt 0 ] || { echo "error: $target has no triple folders" >&2; exit 1; }
+    joined="$(IFS=,; echo "${variants[*]}")"
+    printf '{"schemaVersion":"1.0","artifacts":{"%s":{"version":"1.0.0","type":"executable","variants":[%s]}}}\n' "$name" "$joined" > "$bundle/info.json"
+    rm -f "dist/$target.artifactbundle.zip"
+    (cd "$staging" && cmake -E tar cf "$OLDPWD/dist/$target.artifactbundle.zip" --format=zip "$target.artifactbundle")
+    rm -rf "$staging"
+    echo "assembled dist/$target.artifactbundle.zip (executable $name, ${#variants[@]} variants)"
+    continue
+  fi
   [ -f "$target_dir/include/module.modulemap" ] || { echo "error: $target has no include/module.modulemap" >&2; exit 1; }
   staging="$(mktemp -d)"
   bundle="$staging/$target.artifactbundle"

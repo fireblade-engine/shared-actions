@@ -47,7 +47,18 @@ Rules every compile script follows:
 - **Linux:** compile with `-fPIC`; archives end up in dynamic products and plugins.
 - **Tests:** an old `*Tester` executable becomes a test in `Tests/`; `dependency-build` runs `swift test`, and on Apple the simulator tests and device links of `.github/dependency.json`. The check (`test-scope: host`) skips the simulators; the release tests them once, on the draft archives.
 
-The shared audit helper rejects Apple objects whose minimum OS is above the floor, Windows libraries built with `/MT`, and libc++ on Linux or Windows. The Linux and Windows floors come from the runners (Ubuntu 24.04, Windows 10 targets), not from a check.
+The shared audit helper rejects Apple objects whose minimum OS is above the floor (executables too, see [Tool repos](#tool-repos)), Windows libraries built with `/MT`, and libc++ on Linux or Windows. The Linux and Windows floors come from the runners (Ubuntu 24.04, Windows 10 targets), not from a check.
+
+## Tool repos
+
+A repo may ship an executable instead of a library (a build tool the engine downloads). It follows the blueprint with these differences:
+
+- **Executable artifact:** a compile script writes `build/<Name>_<Family>/<triple>/<Name>[.exe]` and no `include/`. The assemble helper then writes an executable bundle: key `<Name>`, `"type": "executable"`, variant `bin/<triple>/<Name>[.exe]`; the zip is still `<Name>_<Family>.artifactbundle.zip`. The audit checks Apple `minos` against the floor, no dynamic `libswift*` on Linux (build with `--static-swift-stdlib`), and a PE x86_64 image on Windows. Windows executables load the Swift runtime DLLs from the toolchain.
+- **Stub manifest:** `Package.swift` holds only the BINARIES markers and no products, targets or tests (`tests/fixture-tool/` is the example), so the manifest writer and the release commit work as for libraries. `.github/dependency.json` is `[]`.
+- **Smoke test instead of unit tests:** `swift test` runs only when the repo has a `Tests/` folder. Wherever tests run, `dependency-build` also runs every executable artifact with `--help` on its host; the release publishes only if every host passes. The verify job always runs `swift package resolve`, and `swift build` and `swift test` only with `Tests/`.
+- **Versioning without upstream:** no `upstream.json`; the draft notes name only the source commit. `Scripts/upstream-version.sh` prints the `MAJOR.MINOR` kept in a `VERSION` file. With an upstream (`upstream.json`), the tool repo behaves like a library repo.
+- **Immutable releases:** turn on the repo setting "Immutable releases", so a published tag and its assets never change; consumers pin the version and the release commit SHA and take the checksum from that commit's `Package.swift`.
+- **Lint:** a tool repo may add a `lint` workflow of its own. Make it a required check next to `check / All checks passed`.
 
 ## Runtime files
 

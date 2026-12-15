@@ -81,9 +81,13 @@ jobs:
           if [ "$state" = false ]; then echo "::error::Release $VERSION is already published; a newer run released this version"; exit 1; fi
           if [ "$state" = true ]; then gh release delete "$VERSION" --yes; fi   # a leftover draft of a failed run
           (cd dist && for f in *.zip; do sha256sum "$f" > "$f.sha256"; done)
-          pin=$(jq -r '"\(.repository) @ \(.revision // .tag)"' upstream.json)
-          gh release create "$VERSION" dist/*.zip dist/*.sha256 --draft --title "$VERSION" \
-            --notes "Packages upstream $pin (source commit ${GITHUB_SHA})."
+          notes="Source commit ${GITHUB_SHA}."
+          # A tool repo without an upstream has no upstream.json.
+          if [ -f upstream.json ]; then
+            pin=$(jq -r '"\(.repository) @ \(.revision // .tag)"' upstream.json)
+            notes="Packages upstream $pin (source commit ${GITHUB_SHA})."
+          fi
+          gh release create "$VERSION" dist/*.zip dist/*.sha256 --draft --title "$VERSION" --notes "$notes"
 
   test:
     name: "Test draft archives · ${{ matrix.label }}"
@@ -163,7 +167,8 @@ jobs:
         shell: bash
         run: |
           git clone -q --depth 1 --branch "${{ needs.plan.outputs.version }}" "https://github.com/${GITHUB_REPOSITORY}.git" published
-          cd published && swift build && swift test
+          cd published && swift package resolve
+          if [ -d Tests ]; then swift build && swift test; fi
 
   report:
     name: Report failure
