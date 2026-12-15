@@ -17,7 +17,7 @@ for target_dir in build/*/; do
   if [ ! -d "$target_dir/include" ]; then
     name="${target%_*}"
     staging="$(mktemp -d)"
-    bundle="$staging/$target.artifactbundle"
+    bundle="$staging/$name.artifactbundle"  # bare name: consumers look up <name>.artifactbundle/bin/<triple>/
     mkdir -p "$bundle/bin"
     cp -R LICENSES "$bundle/LICENSES"
     variants=()
@@ -34,7 +34,7 @@ for target_dir in build/*/; do
     joined="$(IFS=,; echo "${variants[*]}")"
     printf '{"schemaVersion":"1.0","artifacts":{"%s":{"version":"1.0.0","type":"executable","variants":[%s]}}}\n' "$name" "$joined" > "$bundle/info.json"
     rm -f "dist/$target.artifactbundle.zip"
-    (cd "$staging" && cmake -E tar cf "$OLDPWD/dist/$target.artifactbundle.zip" --format=zip "$target.artifactbundle")
+    (cd "$staging" && cmake -E tar cf "$OLDPWD/dist/$target.artifactbundle.zip" --format=zip "$name.artifactbundle")
     rm -rf "$staging"
     echo "assembled dist/$target.artifactbundle.zip (executable $name, ${#variants[@]} variants)"
     continue

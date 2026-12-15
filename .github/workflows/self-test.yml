@@ -57,6 +57,9 @@ jobs:
         with: { family: "${{ matrix.family }}", path: tests/fixture-repo }
       - uses: ./actions/dependency-build
         with: { family: "${{ matrix.family }}", path: tests/fixture-tool }
+      - name: Executable bundle folder has no family suffix
+        shell: bash
+        run: grep -q '^ftool\.artifactbundle/info\.json$' <(cmake -E tar tf tests/fixture-tool/dist/ftool_*.artifactbundle.zip)
   result:
     name: All checks passed
     # One stable check name for the main ruleset and Renovate's automerge.
