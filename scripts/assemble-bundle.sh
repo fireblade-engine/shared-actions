@@ -2,7 +2,7 @@
 # Turns each build/<target>/ written by a repo's compile script into dist/<target>.artifactbundle.zip, an SE-0482
 # static-library artifact bundle. Layout read: build/<target>/include/ (headers + module.modulemap)
 # and build/<target>/<triple>/<one static library>, plus an optional build/<target>/runtime/ of files the wrapper
-# loads at run time (copied as is, see docs/dependency-repos.md). The repo's LICENSES/ is copied into every bundle.
+# loads at run time (copied as is, see docs/dependency-repos.md). The repo's LICENSES/ and, if present, its own LICENSE are copied into every bundle.
 # A target folder without include/ is an executable artifact: build/<Name>_<Family>/<triple>/<Name>[.exe] becomes the
 # variant bin/<triple>/<Name>[.exe] under the key <Name> ("type": "executable"); the zip keeps the folder name.
 # Runs from the dependency repo root, in bash on macOS, Linux and Windows (Git Bash); zips with cmake.
@@ -20,6 +20,7 @@ for target_dir in build/*/; do
     bundle="$staging/$name.artifactbundle"  # bare name: consumers look up <name>.artifactbundle/bin/<triple>/
     mkdir -p "$bundle/bin"
     cp -R LICENSES "$bundle/LICENSES"
+    [ ! -f LICENSE ] || cp LICENSE "$bundle/LICENSE"
     variants=()
     for triple_dir in "$target_dir"*/; do
       triple="$(basename "$triple_dir")"
@@ -45,6 +46,7 @@ for target_dir in build/*/; do
   mkdir -p "$bundle/lib"
   cp -R "$target_dir/include" "$bundle/include"
   cp -R LICENSES "$bundle/LICENSES"
+  [ ! -f LICENSE ] || cp LICENSE "$bundle/LICENSE"
   [ -d "$target_dir/runtime" ] && cp -R "$target_dir/runtime" "$bundle/runtime"
   variants=()
   for triple_dir in "$target_dir"*/; do

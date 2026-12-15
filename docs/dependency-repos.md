@@ -26,6 +26,7 @@ A dependency repo holds only what is specific to its library. Everything else li
 | `Package.swift` | Products, wrapper targets and `platforms: platforms.isEmpty ? nil : platforms` (SwiftPM rejects an empty list). The binaries block and the platforms block between their markers stay empty on `main`; the manifest writer fills them (the platforms from `platforms.json`, see [Build platforms](#build-platforms)) |
 | `Sources/`, `Tests/` | Swift wrapper and tests; tests carry their own fixtures |
 | `LICENSES/` | License and notice text of every library packaged; copied into every archive |
+| `LICENSE` | MIT license for the repo's own code (the wrapper and scripts); optional, copied into every archive when present |
 | `README.md` | What the package provides; links to this page |
 
 ### The compile script contract
