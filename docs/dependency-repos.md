@@ -131,7 +131,7 @@ Add the family's compile script (and Apple platforms to `.github/dependency.json
 ## Build platforms
 
 `platforms.json` at the root of shared-actions is the only place that sets what the dependency repos build for:
-- `swift`: the Swift toolchain the Linux and Windows jobs install;
+- `swift`: the Swift toolchain the Linux (installed with swiftly) and Windows (compnerd/gha-setup-swift) jobs install;
 - `runners`: the runner image of each platform family;
 - `appleFloors`: the minimum macOS, iOS, tvOS and visionOS versions. The compile scripts build for them, the audit rejects objects above them, and the manifest writer puts them into `Package.swift`.
 
