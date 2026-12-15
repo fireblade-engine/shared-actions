@@ -24,6 +24,19 @@ done
 test "$(jq -r '.artifacts.CFixture_Apple.type' "$b/info.json")" = staticLibrary
 test "$(jq -r '[.artifacts.CFixture_Apple.variants[].supportedTriples[0]] | sort | join(",")' "$b/info.json")" = "arm64-apple-ios,arm64-apple-macosx"
 
+# An executable family (no include/) becomes an executable artifact keyed by the bare name.
+rm -rf build dist unpacked
+mkdir -p build/ftool_Apple/arm64-apple-macosx build/ftool_Windows/x86_64-unknown-windows-msvc
+: > build/ftool_Apple/arm64-apple-macosx/ftool
+: > build/ftool_Windows/x86_64-unknown-windows-msvc/ftool.exe
+"$root/scripts/assemble-bundle.sh"
+mkdir unpacked && (cd unpacked && cmake -E tar xf ../dist/ftool_Apple.artifactbundle.zip && cmake -E tar xf ../dist/ftool_Windows.artifactbundle.zip)
+test "$(jq -r '.artifacts.ftool | [.type, .variants[0].path, .variants[0].supportedTriples[0]] | join(" ")' unpacked/ftool_Apple.artifactbundle/info.json)" = "executable bin/arm64-apple-macosx/ftool arm64-apple-macosx"
+test -f unpacked/ftool_Apple.artifactbundle/bin/arm64-apple-macosx/ftool
+test "$(jq -r '.artifacts.ftool.variants[0].path' unpacked/ftool_Windows.artifactbundle/info.json)" = bin/x86_64-unknown-windows-msvc/ftool.exe
+test -f unpacked/ftool_Windows.artifactbundle/bin/x86_64-unknown-windows-msvc/ftool.exe
+test -f unpacked/ftool_Apple.artifactbundle/LICENSES/fixture.txt
+
 # Without LICENSES/ the helper must refuse.
 rm -rf LICENSES dist
 if "$root/scripts/assemble-bundle.sh" 2>/dev/null; then echo "FAIL: assembled without LICENSES/"; exit 1; fi
