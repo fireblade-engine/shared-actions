@@ -45,7 +45,7 @@ jobs:
       - name: Self-tests
         run: for t in tests/*-test.sh; do echo "== $t"; bash "$t"; done
   action:
-    name: "Build and test fixture · ${{ matrix.label }}"
+    name: "Build and test fixtures · ${{ matrix.label }}"
     needs: platforms
     strategy:
       fail-fast: false
@@ -55,6 +55,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./actions/dependency-build
         with: { family: "${{ matrix.family }}", path: tests/fixture-repo }
+      - uses: ./actions/dependency-build
+        with: { family: "${{ matrix.family }}", path: tests/fixture-tool }
   result:
     name: All checks passed
     # One stable check name for the main ruleset and Renovate's automerge.

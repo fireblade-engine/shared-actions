@@ -73,6 +73,27 @@ runs:
       shell: bash
       working-directory: ${{ inputs.path }}
       run: bash "$GITHUB_ACTION_PATH/../../scripts/write-binaries.sh" path
+    - name: Run executable artifacts with --help
+      if: inputs.test-scope != 'none'
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      run: |
+        case "${{ inputs.family }}" in
+          apple) triple=arm64-apple-macosx ;;
+          linux) triple=x86_64-unknown-linux-gnu ;;
+          windows) triple=x86_64-unknown-windows-msvc ;;
+        esac
+        for zip in dist/*.artifactbundle.zip; do
+          [ -f "$zip" ] || continue
+          work="$(mktemp -d)"; zip="$PWD/$zip"
+          (cd "$work" && cmake -E tar xf "$zip")
+          for info in "$work"/*.artifactbundle/info.json; do
+            while read -r path; do
+              echo "== $path --help"
+              "$(dirname "$info")/$path" --help
+            done < <(jq -r --arg t "$triple" '.artifacts[] | select(.type == "executable") | .variants[] | select(.supportedTriples[0] == $t) | .path' "$info")
+          done
+        done
     - name: Test on the host system
       if: inputs.test-scope != 'none'
       shell: bash
@@ -85,7 +106,7 @@ runs:
       env: { TEST_SCOPE: "${{ inputs.test-scope }}" }
       run: |
         [ -f .github/dependency.json ] || { echo ".github/dependency.json is missing; list the Apple platforms (or [])" >&2; exit 1; }
-        platforms=$(jq -r '.applePlatforms[]' .github/dependency.json)
+        platforms=$(jq -r '(if type == "array" then . else .applePlatforms end)[]' .github/dependency.json)
         [ -n "$platforms" ] || { echo "applePlatforms is empty: no simulator tests or device links"; exit 0; }
         scheme=$(xcodebuild -list -json | jq -r '.workspace.schemes as $s | ($s | map(select(endswith("-Package"))) | first) // $s[0]')
         for platform in $platforms; do

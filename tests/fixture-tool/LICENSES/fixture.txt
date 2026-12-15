@@ -1,0 +1,1 @@
+Fixture tool: public domain, written for the shared-actions self-test.
