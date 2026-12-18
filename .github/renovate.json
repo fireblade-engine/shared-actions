@@ -2,10 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": "shared-actions keeps its own tooling current: GitHub actions and the Swift toolchain update in one grouped pull request that merges itself; runner images get their own pull request for a person to merge once the self-test passes; the daily release workflow then releases a new patch version.",
   "extends": [
-    "config:recommended"
-  ],
-  "labels": [
-    "dependencies"
+    "local>fireblade-engine/renovate-config"
   ],
   "prCreation": "not-pending",
   "automerge": true,

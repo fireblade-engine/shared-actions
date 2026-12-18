@@ -2,7 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": "Preset for fireblade-engine dependency repos (swift-<library>): upstream pin updates in upstream.json are proposed as soon as upstream changes and automerged after the dependency-check jobs pass, then released from main; blueprint references to shared-actions move together in one pull request, which also merges itself after the checks.",
   "extends": [
-    "config:recommended"
+    "github>fireblade-engine/renovate-config"
   ],
   "prCreation": "not-pending",
   "gitIgnoredAuthors": [
