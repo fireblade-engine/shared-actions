@@ -27,7 +27,7 @@ A dependency repo holds only what is specific to its library. Everything else li
 | `Sources/`, `Tests/` | Swift wrapper and tests; tests carry their own fixtures |
 | `LICENSES/` | License and notice text of every library packaged; copied into every archive |
 | `LICENSE` | MIT license for the repo's own code (the wrapper and scripts); optional, copied into every archive when present |
-| `README.md` | What the package provides; links to this page |
+| `README.md` | What the package provides; links to this page; carries the [arm64 note for consumers](#building-with-xcodebuild-arm64-only) when it has Apple binaries |
 
 ### The compile script contract
 
@@ -148,6 +148,13 @@ Add the family's compile script (and Apple platforms to `.github/dependency.json
 - `appleFloors`: the minimum macOS, iOS, tvOS and visionOS versions. The compile scripts build for them, the audit rejects objects above them, and the manifest writer puts them into `Package.swift`.
 
 `scripts/platforms.sh` answers questions about it (`swift`, `runner <family>`, `floor <triple>`, `apple-triples`, `manifest`). Renovate updates the toolchain on its own; it proposes runner images in their own pull request for a person to merge (a newer Ubuntu raises the glibc the Linux archives need); floors change by hand in a pull request.
+
+### Building with xcodebuild (arm64 only)
+
+Every Apple archive is arm64 only (Apple silicon Macs, arm64 simulators and devices; `scripts/platforms.sh`), with no x86_64 slice. A consumer building with `xcodebuild` or Xcode must build arm64 only: set `ARCHS=arm64`, or `EXCLUDED_ARCHS=x86_64` for the simulator and macOS, or pick an arm64 destination. Otherwise dependency scanning fails with `Unable to resolve module dependency: '<C module>'`. `swift build` on Apple silicon is unaffected. A dependency repo with Apple binaries puts this note in its README, as in swift-vulkan:
+
+> [!NOTE]
+> The Apple binaries are arm64 only (Apple silicon Macs, arm64 simulators, and devices); there is no x86_64 slice. With `xcodebuild` or Xcode, build arm64 only: set `ARCHS=arm64`, or `EXCLUDED_ARCHS=x86_64` for the simulator and macOS, or pick an arm64 destination. Otherwise dependency scanning fails with `Unable to resolve module dependency: '<C module>'`. `swift build` on Apple silicon is unaffected.
 
 ## Updating the blueprint
 
