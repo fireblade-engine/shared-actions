@@ -31,18 +31,7 @@ runs:
     - name: Install Swift with swiftly
       if: inputs.family == 'linux'
       shell: bash
-      run: |
-        # swiftly release, update by hand
-        swiftly_version=1.2.0
-        cd "$RUNNER_TEMP"
-        curl -fsSLO "https://download.swift.org/swiftly/linux/swiftly-$swiftly_version-$(uname -m).tar.gz"
-        tar zxf "swiftly-$swiftly_version-$(uname -m).tar.gz"
-        ./swiftly init --assume-yes --skip-install --quiet-shell-followup
-        . "${SWIFTLY_HOME_DIR:-$HOME/.local/share/swiftly}/env.sh"
-        swiftly install --assume-yes --use --post-install-file=post-install.sh "${{ steps.platforms.outputs.swift }}"
-        if [ -s post-install.sh ]; then sudo apt-get update -qq; sudo bash post-install.sh; fi
-        echo "${SWIFTLY_BIN_DIR:-$HOME/.local/share/swiftly/bin}" >> "$GITHUB_PATH"
-        swift --version
+      run: bash "$GITHUB_ACTION_PATH/../../scripts/install-swift.sh" "${{ steps.platforms.outputs.swift }}"
     - name: Install Swift
       if: inputs.family == 'windows'
       uses: compnerd/gha-setup-swift@v0.5.1

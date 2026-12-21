@@ -147,21 +147,12 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     steps:
+      - uses: actions/checkout@v7
+        if: matrix.family == 'linux'
+        with: { repository: fireblade-engine/shared-actions, ref: main, path: .shared }
       - name: Install Swift with swiftly
         if: matrix.family == 'linux'
-        shell: bash
-        run: |
-          # swiftly release, update by hand
-          swiftly_version=1.2.0
-          cd "$RUNNER_TEMP"
-          curl -fsSLO "https://download.swift.org/swiftly/linux/swiftly-$swiftly_version-$(uname -m).tar.gz"
-          tar zxf "swiftly-$swiftly_version-$(uname -m).tar.gz"
-          ./swiftly init --assume-yes --skip-install --quiet-shell-followup
-          . "${SWIFTLY_HOME_DIR:-$HOME/.local/share/swiftly}/env.sh"
-          swiftly install --assume-yes --use --post-install-file=post-install.sh "${{ needs.plan.outputs.swift }}"
-          if [ -s post-install.sh ]; then sudo bash post-install.sh; fi
-          echo "${SWIFTLY_BIN_DIR:-$HOME/.local/share/swiftly/bin}" >> "$GITHUB_PATH"
-          swift --version
+        run: bash .shared/scripts/install-swift.sh "${{ needs.plan.outputs.swift }}"
       - name: Install Swift
         if: matrix.family == 'windows'
         uses: compnerd/gha-setup-swift@v0.5.1
