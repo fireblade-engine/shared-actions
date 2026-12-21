@@ -10,9 +10,9 @@ permissions: { contents: read }
 jobs:
   check:
     if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/renovate/')
-    uses: fireblade-engine/shared-actions/.github/workflows/dependency-check.yml@main
+    uses: fireblade-engine/shared-actions/.github/workflows/dependency-check.yml@1.2.10
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     permissions: { contents: write, issues: write }
     concurrency: { group: dependency-release, cancel-in-progress: false }
-    uses: fireblade-engine/shared-actions/.github/workflows/dependency-release.yml@main
+    uses: fireblade-engine/shared-actions/.github/workflows/dependency-release.yml@1.2.10
