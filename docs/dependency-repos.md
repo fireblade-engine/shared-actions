@@ -16,7 +16,7 @@ A dependency repo holds only what is specific to its library. Everything else li
 | Path | Purpose |
 | :--- | :--- |
 | `.github/workflows/dependency.yml` | Skeleton, copied from `templates/dependency.yml` |
-| `.github/workflows/rerun.yml` | Skeleton, copied from `templates/rerun.yml`: reruns check and release jobs that never got a runner (up to three times) |
+| `.github/workflows/rerun.yml` | Skeleton, copied from `templates/rerun.yml`: reruns check and release jobs that never got a runner (up to eight times) |
 | `renovate.json` | Skeleton, copied from `templates/renovate.json` |
 | `.gitignore` | `build/`, `dist/`, `.build/`, `.swiftpm/`, `Package.resolved` |
 | `.github/dependency.json` | Apple platforms whose simulators are tested (in the release) and devices linked (in the check and the release): `{ "applePlatforms": ["ios", "tvos", "visionos"] }` |
