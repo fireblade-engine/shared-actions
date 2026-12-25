@@ -23,7 +23,7 @@ jobs:
       MAX_RERUNS: 8
     steps:
       - uses: actions/checkout@v7
-        with: { repository: fireblade-engine/shared-actions, ref: main, path: .shared }
+        with: { repository: fireblade-engine/shared-actions, ref: 1.2.11, path: .shared }
       - name: Rerun while jobs never got a runner
         run: |
           run() { gh api "repos/$REPO/actions/runs/$RUN" --jq "$1"; }
