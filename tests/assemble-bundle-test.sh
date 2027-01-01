@@ -27,9 +27,10 @@ test "$(jq -r '[.artifacts.CFixture_Apple.variants[].supportedTriples[0]] | sort
 
 # An executable family (no include/) becomes an executable artifact keyed by the bare name.
 rm -rf build dist unpacked
-mkdir -p build/ftool_Apple/arm64-apple-macosx build/ftool_Windows/x86_64-unknown-windows-msvc
+mkdir -p build/ftool_Apple/arm64-apple-macosx build/ftool_Apple/runtime build/ftool_Windows/x86_64-unknown-windows-msvc
 : > build/ftool_Apple/arm64-apple-macosx/ftool
 : > build/ftool_Windows/x86_64-unknown-windows-msvc/ftool.exe
+echo page > build/ftool_Apple/runtime/page.html
 "$root/scripts/assemble-bundle.sh"
 # The inner folder carries the bare name, with no family suffix: consumers look up <name>.artifactbundle/bin/<triple>/.
 for fam in Apple Windows; do mkdir -p "unpacked/$fam" && (cd "unpacked/$fam" && cmake -E tar xf "../../dist/ftool_$fam.artifactbundle.zip"); done
@@ -39,6 +40,10 @@ test "$(jq -r '.artifacts.ftool | [.type, .variants[0].path, .variants[0].suppor
 test -f unpacked/Apple/ftool.artifactbundle/bin/arm64-apple-macosx/ftool
 test "$(jq -r '.artifacts.ftool.variants[0].path' unpacked/Windows/ftool.artifactbundle/info.json)" = bin/x86_64-unknown-windows-msvc/ftool.exe
 test -f unpacked/Windows/ftool.artifactbundle/bin/x86_64-unknown-windows-msvc/ftool.exe
+# Files that belong to the program travel in runtime/, which is no platform of its own.
+test -f unpacked/Apple/ftool.artifactbundle/runtime/page.html
+test "$(jq '.artifacts.ftool.variants | length' unpacked/Apple/ftool.artifactbundle/info.json)" = 1
+test ! -e unpacked/Windows/ftool.artifactbundle/runtime
 test -f unpacked/Apple/ftool.artifactbundle/LICENSES/fixture.txt
 test -f unpacked/Apple/ftool.artifactbundle/LICENSE
 
