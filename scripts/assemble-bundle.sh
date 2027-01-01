@@ -5,6 +5,7 @@
 # loads at run time (copied as is, see docs/dependency-repos.md). The repo's LICENSES/ and, if present, its own LICENSE are copied into every bundle.
 # A target folder without include/ is an executable artifact: build/<Name>_<Family>/<triple>/<Name>[.exe] becomes the
 # variant bin/<triple>/<Name>[.exe] under the key <Name> ("type": "executable"); the zip keeps the folder name.
+# Its optional runtime/ holds files that belong to the program.
 # Runs from the dependency repo root, in bash on macOS, Linux and Windows (Git Bash); zips with cmake.
 set -euo pipefail
 
@@ -21,9 +22,11 @@ for target_dir in build/*/; do
     mkdir -p "$bundle/bin"
     cp -R LICENSES "$bundle/LICENSES"
     [ ! -f LICENSE ] || cp LICENSE "$bundle/LICENSE"
+    [ ! -d "$target_dir/runtime" ] || cp -R "$target_dir/runtime" "$bundle/runtime"
     variants=()
     for triple_dir in "$target_dir"*/; do
       triple="$(basename "$triple_dir")"
+      [ "$triple" != runtime ] || continue
       exe=""
       for candidate in "$triple_dir$name" "$triple_dir$name.exe"; do [ -f "$candidate" ] && exe="$candidate"; done
       [ -n "$exe" ] || { echo "error: $target/$triple has no executable $name" >&2; exit 1; }
