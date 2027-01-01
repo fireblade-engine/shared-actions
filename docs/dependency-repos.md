@@ -20,7 +20,7 @@ A dependency repo holds only what is specific to its library. Everything else li
 | `renovate.json` | Skeleton, copied from `templates/renovate.json` |
 | `.gitignore` | `build/`, `dist/`, `.build/`, `.swiftpm/`, `Package.resolved` |
 | `.github/dependency.json` | Apple platforms whose simulators are tested (in the release) and devices linked (in the check and the release): `{ "applePlatforms": ["ios", "tvos", "visionos"] }` |
-| `upstream.json` | The upstream pin, in exactly one place. Untagged upstream: `{ "repository": "<url>", "branch": "<branch>", "revision": "<40-char sha>" }`. Tagged upstream: `{ "repository": "https://github.com/<owner>/<repo>", "tag": "<tag>" }`, plus `"versioning"` when the tags are not semantic versions, for example `"versioning": "regex:^VER-(?<major>[0-9]+)-(?<minor>[0-9]+)-(?<patch>[0-9]+)$"` (keys in this order; write character classes like `[0-9]`, not `\\d`, so the value needs no escaping). A package of several upstreams uses `{ "upstreams": [ <entry>, ... ] }`, each entry in one of the two forms above; how the updates are grouped and timed goes into that repo's `renovate.json` |
+| `upstream.json` | The upstream pin, in exactly one place. Untagged upstream: `{ "repository": "<url>", "branch": "<branch>", "revision": "<40-char sha>" }`. Tagged upstream: `{ "repository": "https://github.com/<owner>/<repo>", "tag": "<tag>" }`, plus `"versioning"` when the tags are not semantic versions, for example `"versioning": "regex:^VER-(?<major>[0-9]+)-(?<minor>[0-9]+)-(?<patch>[0-9]+)$"` (keys in this order; write character classes like `[0-9]`, not `\\d`, so the value needs no escaping). An upstream that publishes its source only as a release file also names the file and its checksum, see [Source from a release file](#source-from-a-release-file). A package of several upstreams uses `{ "upstreams": [ <entry>, ... ] }`, each entry in one of the two forms above; how the updates are grouped and timed goes into that repo's `renovate.json` |
 | `Scripts/upstream-version.sh` | Prints only the upstream `MAJOR.MINOR[.PATCH]` of the pin on stdout, without a `v` prefix. It runs first in the release run, on a bare Ubuntu checkout before any compile script, so it reads `upstream.json` and fetches what it needs itself (for example one source file at the pinned revision with `curl`) |
 | `Scripts/compile-apple.sh`, `compile-linux.sh`, `compile-windows.ps1` | One per covered family. The families a repo covers are the compile scripts it has |
 | `Package.swift` | Products, wrapper targets and `platforms: platforms.isEmpty ? nil : platforms` (SwiftPM rejects an empty list). The binaries block and the platforms block between their markers stay empty on `main`; the manifest writer fills them (the platforms from `platforms.json`, see [Build platforms](#build-platforms)) |
@@ -42,13 +42,32 @@ A compile script writes, for each binary target it produces, `build/<Target>_<Fa
 Rules every compile script follows:
 - **Floors:** build at the platform floors of [`platforms.json`](#build-platforms). Apple compile scripts take their triples, clang targets, SDKs and floors from `"$FRB_SHARED_ACTIONS/scripts/platforms.sh" apple-triples` (one line per triple: `<folder> <clang target> <sdk> <floor>`; arm64 only, device and `-simulator` triples) and never write a version themselves; the build action sets `FRB_SHARED_ACTIONS`. Linux x86_64 builds on the Ubuntu runner (glibc of its image), Windows x86_64 targets Windows 10.
 - **Windows C runtime:** use the DLL C runtime (`-fms-runtime-lib=dll`, i.e. `/MD`).
+- **Windows settings of upstream:** take the defines and system libraries that upstream's own build sets for Windows. Perfetto, for example, needs `NOMINMAX` and `WIN32_LEAN_AND_MEAN`, because `windows.h` otherwise defines `min` and `max` as macros, and it links `ws2_32`.
 - **C++:** use the platform's Swift C++ standard library (libc++ on Apple, libstdc++ on Linux, the MSVC STL on Windows).
-- **Obtaining upstream:** the script fetches the upstream source (or official binaries) at the pin itself. Fetch recursively when upstream has submodules (cimgui, cimguizmo).
+- **Obtaining upstream:** the script fetches the upstream source (or official binaries) at the pin itself. It never calls `api.github.com` without a login: GitHub allows 60 such calls per hour and address, the runners share addresses, and the check then fails with a 403 by chance. `git fetch` and `releases/download/<tag>/<file>` have no such limit. Fetch recursively when upstream has submodules (cimgui, cimguizmo).
 - **Nothing derived is committed:** headers, configuration headers and generated code come from upstream at the pin, produced by the compile script. An upstream update merges and releases on its own, so a committed copy goes stale. Generated Swift that must be committed (for example an API generated from upstream headers) needs a check that fails when it differs from a fresh generation.
 - **Linux:** compile with `-fPIC`; archives end up in dynamic products and plugins.
 - **Tests:** an old `*Tester` executable becomes a test in `Tests/`; `dependency-build` runs `swift test`, and on Apple the simulator tests and device links of `.github/dependency.json`. The check (`test-scope: host`) skips the simulators; the release tests them once, on the draft archives.
 
 The shared audit helper rejects Apple objects whose minimum OS is above the floor (executables too, see [Tool repos](#tool-repos)), Windows libraries built with `/MT`, and libc++ on Linux or Windows. The Linux and Windows floors come from the runners (Ubuntu 24.04, Windows 10 targets), not from a check.
+
+### Source from a release file
+
+Some projects publish what a dependency repo needs only as a file of their release, not in their git tree (Perfetto's C library). Then `upstream.json` pins the file with its SHA-256, in this order:
+
+```json
+{
+  "repository": "https://github.com/<owner>/<repo>",
+  "file": "<file>.zip",
+  "tag": "<tag>",
+  "sha256": "<64 hex digits>"
+}
+```
+
+- `Scripts/fetch-upstream.sh` downloads the file and stops when its checksum differs. Take the first checksum from the release page or `gh api repos/<owner>/<repo>/releases/tags/<tag>`.
+- `renovate.json` gets a custom manager with the datasource `github-release-attachments`, which updates tag and checksum together. The preset's own rule for tags does not match, because `file` stands between `repository` and `tag`.
+
+`swift-perfetto` is the worked example.
 
 ## Tool repos
 
@@ -69,11 +88,24 @@ To reach them, the wrapper target uses a build-tool plugin of its own repo that 
 
 ## Creating a dependency repo
 
-1. Create a public repo `fireblade-engine/swift-<library>` with an initial commit on `main` (a README is enough).
+1. Create a public repo `fireblade-engine/swift-<library>` with an initial commit on `main` that holds only the README. The library comes with the pull request of step 7: each push to `main` that changes more than text publishes a release.
 2. Copy `templates/dependency.yml` to `.github/workflows/dependency.yml`, `templates/rerun.yml` to `.github/workflows/rerun.yml` and `templates/renovate.json` to `renovate.json`. Replace the `@main` references in the workflows and the `#0.0.0` in `renovate.json` with the latest shared-actions tag; change nothing else.
 3. Add `.github/dependency.json` (copy `templates/dependency.json`; empty list if the library has no Apple build).
-4. Add a branch ruleset on `main` that requires the status check `check / All checks passed`. Renovate then merges an upstream update only after the check passes, and nobody pushes to `main` directly.
-5. Add the library-specific files from the table above. `Package.swift` starts with:
+4. Add the branch ruleset for `main`, copied from an existing repo. It requires the status check `check / All checks passed`, so Renovate merges an upstream update only after the check passes, and it forbids deleting or force-pushing `main`:
+   ```sh
+   id=$(gh api repos/fireblade-engine/swift-box3d/rulesets --jq '.[] | select(.name == "main") | .id')
+   gh api "repos/fireblade-engine/swift-box3d/rulesets/$id" --jq '{name, target, enforcement, conditions, rules, bypass_actors}' \
+     | gh api repos/fireblade-engine/swift-<library>/rulesets --input -
+   ```
+5. Compare the settings with an existing repo. A new repo of the org has the right ones by default, so this must print nothing:
+   ```bash
+   settings() { gh api "repos/fireblade-engine/$1" --jq 'with_entries(select((.value | type == "boolean") or (.key | test("merge_commit|squash|default_branch"))))' | jq -S .; }
+   for part in "" /actions/permissions /actions/permissions/workflow /immutable-releases; do
+     diff <(settings "swift-box3d$part") <(settings "swift-<library>$part")
+   done
+   diff <(gh label list --repo fireblade-engine/swift-box3d) <(gh label list --repo fireblade-engine/swift-<library>)
+   ```
+6. Add the library-specific files from the table above. `Package.swift` starts with:
    ```swift
    // BEGIN BINARIES (written by the shared-actions manifest writer; empty on main, filled at release tags)
    let binaries: [Target] = []
@@ -84,7 +116,7 @@ To reach them, the wrapper target uses a build-tool plugin of its own repo that 
    // END PLATFORMS
    ```
    It passes `platforms: platforms.isEmpty ? nil : platforms, // SwiftPM rejects an empty list`, its targets are `binaries + [...]`, and the wrapper target depends on `binaries.map { .target(name: $0.name) }`.
-6. Open a pull request. When `check / All checks passed` passes, merge it; the push to `main` releases the first version.
+7. Open a pull request whose text starts with the warning that **merging it publishes the first release**. When `check / All checks passed` passes, the maintainer decides on the merge; the push to `main` then releases the first version.
 
 Renovate (the Mend app) is installed for every org repo. Because `renovate.json` exists from the start, Renovate skips onboarding.
 
@@ -108,6 +140,8 @@ bash "$S/scripts/write-binaries.sh" path # fills both blocks: local archive path
 swift test
 git checkout Package.swift               # never commit a filled block
 ```
+
+To try a library in the engine before its first release, point the engine's manifest to the filled checkout with `.package(path: "../swift-<library>")`. On another computer the same commands build it there. They need `jq`, CMake and, on Windows, `llvm-lib`; GitHub's runners have them, the engine's own test machines do not have all of them. A released library needs none of them, because the archives are finished.
 
 ## Changing the upstream pin
 
@@ -162,16 +196,3 @@ Nobody cuts blueprint releases by hand:
 1. **Tooling updates:** Renovate keeps shared-actions' own tooling current (GitHub actions, runner images, the Swift toolchain) in one grouped pull request and merges it once the self-test passes (`.github/renovate.json`).
 2. **Release:** once a day the release workflow checks whether `main` changed since the last release (Markdown and `docs/` excepted). If so, it tags the next patch version with `scripts/release-blueprint.sh` (a commit in which every shared-actions reference names the new tag; `main` keeps `@main`) and publishes a GitHub release with generated notes. A minor or major version, or a patch right away, is released by running the workflow by hand. The workflow pushes the tag over SSH with the repo secret `RELEASE_DEPLOY_KEY`, the private half of the write deploy key "release": the release commit changes files in `.github/workflows/`, which the built-in token may not push. The key belongs to the repo, not to a person, and does not expire. Releasing at most daily keeps the cascade below within the org's runner concurrency.
 3. **Dependency repos:** Renovate opens one grouped pull request in every dependency repo that moves both skeleton references to the new tag. It merges itself once the check passes (the check runs on the Renovate branch push; its pull request does not build again) and so releases a new revision of each repo; the engine's Renovate picks those up. The blueprint update waits one day (`minimumReleaseAge`) so a canary repo gets it first: it sets `"packageRules": [{ "matchPackageNames": ["fireblade-engine/shared-actions"], "minimumReleaseAge": "0 days" }]` in its own `renovate.json`, releases with the new blueprint, and shows a bad one before the other repos receive it.
-
-## Switching the engine from an in-repo package to a dependency repo
-
-Use STBImage (`Dependencies/STBImage` → `swift-stbimage`) as the worked example.
-
-1. **Baseline:** capture the Examples scenes that use the library, with `make run-example scene=<Name> args="--headless --lockstep --max-frames 120 --capture-frame 60"`.
-2. **Dependency:** in `Package.swift`, replace `.package(path: "Dependencies/<Library>")` with `.package(url: "https://github.com/fireblade-engine/swift-<library>.git", exact: "<version>")`. Change every `.product(name: "<Product>", package: "<Library>")` to `package: "swift-<library>"`; product names stay.
-3. **Lockfiles:** builds default to `--disable-automatic-resolution`, so run `make build OFFLINE=0` once (root lockfile), `make build-fireforge-host OFFLINE=0` (Fireforge), and `swift package resolve` in `Firestorm/` and `Performance/`. Then run `make build`, the library users' tests, `make test-fireforge` and the Sandbox.
-4. **Remove the in-repo package:** delete the vendor submodule and its `.gitmodules` entry, delete `Dependencies/<Library>`, and remove its entry in `Scripts/setup-submodules.sh`.
-5. **Remaining references:** `git grep Dependencies/<Library>` may only list append-only history: decision records, `Documentation/Archive/`, `conductor/`, and the specs of completed features.
-6. **Compare captures:** re-capture the scenes and compare them with `image-compare` against the baseline.
-
-Until every library has moved (engine issue #630), the engine keeps its own bundle scripts (`Dependencies/*/build-artifact-bundle.*`, `Scripts/Windows/ArtifactBundle.psm1`) for the libraries still in the repo. That is a second copy of the logic in `scripts/`, removed with the last in-repo package.
