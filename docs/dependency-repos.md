@@ -43,7 +43,7 @@ Rules every compile script follows:
 - **Floors:** build at the platform floors of [`platforms.json`](#build-platforms). Apple compile scripts take their triples, clang targets, SDKs and floors from `"$FRB_SHARED_ACTIONS/scripts/platforms.sh" apple-triples` (one line per triple: `<folder> <clang target> <sdk> <floor>`; arm64 only, device and `-simulator` triples) and never write a version themselves; the build action sets `FRB_SHARED_ACTIONS`. Linux x86_64 builds on the Ubuntu runner (glibc of its image), Windows x86_64 targets Windows 10.
 - **Windows C runtime:** use the DLL C runtime (`-fms-runtime-lib=dll`, i.e. `/MD`).
 - **Windows settings of upstream:** take the defines that upstream's own build sets for Windows. Perfetto, for example, needs `NOMINMAX`, because `windows.h` otherwise defines `min` and `max` as macros. The system libraries that upstream links (`ws2_32` for Perfetto) go into the `linkerSettings` of `Package.swift`.
-- **C++:** use the platform's Swift C++ standard library (libc++ on Apple, libstdc++ on Linux, the MSVC STL on Windows). When only C headers are visible to Swift, `Package.swift` links it by name (`c++` on Apple, `stdc++` on Linux), also for the tests. On Windows, compile with `-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH`, because the STL of the runner rejects the Clang of the Swift toolchain.
+- **C++:** use the platform's Swift C++ standard library (libc++ on Apple, libstdc++ on Linux, the MSVC STL on Windows). When only C headers are visible to Swift, `Package.swift` links it by name (`c++` on Apple, `stdc++` on Linux). If the Windows build fails with STL1000, compile with `-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH`: the STL of the runner then rejects the Clang of the Swift toolchain.
 - **Obtaining upstream:** the script fetches the upstream source (or official binaries) at the pin itself. It never calls `api.github.com` without a login: GitHub allows 60 such calls per hour and address, the runners share addresses, and the check then fails with a 403 by chance. `git fetch` and `releases/download/<tag>/<file>` have no such limit. Fetch recursively when upstream has submodules (cimgui, cimguizmo).
 - **Nothing derived is committed:** headers, configuration headers and generated code come from upstream at the pin, produced by the compile script. An upstream update merges and releases on its own, so a committed copy goes stale. Generated Swift that must be committed (for example an API generated from upstream headers) needs a check that fails when it differs from a fresh generation.
 - **Linux:** compile with `-fPIC`; archives end up in dynamic products and plugins.
@@ -105,7 +105,7 @@ To reach them, the wrapper target uses a build-tool plugin of its own repo that 
    done
    diff <(gh label list --repo fireblade-engine/swift-box3d) <(gh label list --repo fireblade-engine/swift-<library>)
    ```
-6. Add the library-specific files from the table above, the generic scripts of an existing repo (`swift-box3d/Scripts`; with CMake `swift-sdl3/Scripts`), and a C layer in `csrc/` if Swift cannot import upstream's headers. `Package.swift` starts with:
+6. Add the library-specific files from the table above, the generic scripts of an existing repo (`swift-box3d/Scripts`; with CMake `swift-sdl3/Scripts`), `csrc/include/` with the module map, and a C layer in `csrc/` if Swift cannot import upstream's headers. `Package.swift` starts with:
    ```swift
    // BEGIN BINARIES (written by the shared-actions manifest writer; empty on main, filled at release tags)
    let binaries: [Target] = []
@@ -138,7 +138,7 @@ FRB_SHARED_ACTIONS="$S" bash Scripts/compile-apple.sh   # or compile-linux.sh; p
 bash "$S/scripts/audit-bundle.sh" && bash "$S/scripts/assemble-bundle.sh"
 bash "$S/scripts/write-binaries.sh" path # fills both blocks: local archive paths and the platforms
 swift test
-git checkout Package.swift               # never commit a filled block
+git checkout Package.swift               # never commit a filled block; commit your own changes to the file before you start
 ```
 
 To try a library in the engine before its first release, leave the blocks filled (skip the last line) and point the engine's manifest to the checkout with `.package(path: "../swift-<library>")`. The commands need `jq`, CMake and, on Windows, `llvm-lib`. A released library needs none of them, because its archives are finished.
