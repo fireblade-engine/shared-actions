@@ -42,8 +42,8 @@ A compile script writes, for each binary target it produces, `build/<Target>_<Fa
 Rules every compile script follows:
 - **Floors:** build at the platform floors of [`platforms.json`](#build-platforms). Apple compile scripts take their triples, clang targets, SDKs and floors from `"$FRB_SHARED_ACTIONS/scripts/platforms.sh" apple-triples` (one line per triple: `<folder> <clang target> <sdk> <floor>`; arm64 only, device and `-simulator` triples) and never write a version themselves; the build action sets `FRB_SHARED_ACTIONS`. Linux x86_64 builds on the Ubuntu runner (glibc of its image), Windows x86_64 targets Windows 10.
 - **Windows C runtime:** use the DLL C runtime (`-fms-runtime-lib=dll`, i.e. `/MD`).
-- **Windows settings of upstream:** take the defines and system libraries that upstream's own build sets for Windows. Perfetto, for example, needs `NOMINMAX` and `WIN32_LEAN_AND_MEAN`, because `windows.h` otherwise defines `min` and `max` as macros, and it links `ws2_32`.
-- **C++:** use the platform's Swift C++ standard library (libc++ on Apple, libstdc++ on Linux, the MSVC STL on Windows).
+- **Windows settings of upstream:** take the defines that upstream's own build sets for Windows. Perfetto, for example, needs `NOMINMAX`, because `windows.h` otherwise defines `min` and `max` as macros. The system libraries that upstream links (`ws2_32` for Perfetto) go into the `linkerSettings` of `Package.swift`.
+- **C++:** use the platform's Swift C++ standard library (libc++ on Apple, libstdc++ on Linux, the MSVC STL on Windows). When only C headers are visible to Swift, `Package.swift` links it by name (`c++` on Apple, `stdc++` on Linux), also for the tests. On Windows, compile with `-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH`, because the STL of the runner rejects the Clang of the Swift toolchain.
 - **Obtaining upstream:** the script fetches the upstream source (or official binaries) at the pin itself. It never calls `api.github.com` without a login: GitHub allows 60 such calls per hour and address, the runners share addresses, and the check then fails with a 403 by chance. `git fetch` and `releases/download/<tag>/<file>` have no such limit. Fetch recursively when upstream has submodules (cimgui, cimguizmo).
 - **Nothing derived is committed:** headers, configuration headers and generated code come from upstream at the pin, produced by the compile script. An upstream update merges and releases on its own, so a committed copy goes stale. Generated Swift that must be committed (for example an API generated from upstream headers) needs a check that fails when it differs from a fresh generation.
 - **Linux:** compile with `-fPIC`; archives end up in dynamic products and plugins.
@@ -67,7 +67,7 @@ Some projects publish what a dependency repo needs only as a file of their relea
 - `Scripts/fetch-upstream.sh` downloads the file and stops when its checksum differs. Take the first checksum from the release page or `gh api repos/<owner>/<repo>/releases/tags/<tag>`.
 - `renovate.json` gets a custom manager with the datasource `github-release-attachments`, which updates tag and checksum together. The preset's own rule for tags does not match, because `file` stands between `repository` and `tag`.
 
-`swift-perfetto` is the worked example.
+`swift-perfetto` is the worked example ([pull request 1](https://github.com/fireblade-engine/swift-perfetto/pull/1)).
 
 ## Tool repos
 
@@ -88,9 +88,9 @@ To reach them, the wrapper target uses a build-tool plugin of its own repo that 
 
 ## Creating a dependency repo
 
-1. Create a public repo `fireblade-engine/swift-<library>` with an initial commit on `main` that holds only the README. The library comes with the pull request of step 7: each push to `main` that changes more than text publishes a release.
-2. Copy `templates/dependency.yml` to `.github/workflows/dependency.yml`, `templates/rerun.yml` to `.github/workflows/rerun.yml` and `templates/renovate.json` to `renovate.json`. Replace the `@main` references in the workflows and the `#0.0.0` in `renovate.json` with the latest shared-actions tag; change nothing else.
-3. Add `.github/dependency.json` (copy `templates/dependency.json`; empty list if the library has no Apple build).
+1. Create a public repo `fireblade-engine/swift-<library>` with an initial commit on `main` that holds only the README. Clone it and do everything else on a branch: each push to `main` that changes more than Markdown files and `docs/` publishes a release.
+2. Copy `templates/dependency.yml` to `.github/workflows/dependency.yml`, `templates/rerun.yml` to `.github/workflows/rerun.yml` and `templates/renovate.json` to `renovate.json`. Replace the `@main` references in the workflows and the `#0.0.0` in `renovate.json` with the latest shared-actions tag. Change nothing else, except for a [source from a release file](#source-from-a-release-file).
+3. Add `.github/dependency.json` (copy `templates/dependency.json`; empty list if the library is not built for iOS, tvOS and visionOS; the compile script then takes only the `macosx` triple).
 4. Add the branch ruleset for `main`, copied from an existing repo. It requires the status check `check / All checks passed`, so Renovate merges an upstream update only after the check passes, and it forbids deleting or force-pushing `main`:
    ```sh
    id=$(gh api repos/fireblade-engine/swift-box3d/rulesets --jq '.[] | select(.name == "main") | .id')
@@ -99,13 +99,13 @@ To reach them, the wrapper target uses a build-tool plugin of its own repo that 
    ```
 5. Compare the settings with an existing repo. A new repo of the org has the right ones by default, so this must print nothing:
    ```bash
-   settings() { gh api "repos/fireblade-engine/$1" --jq 'with_entries(select((.value | type == "boolean") or (.key | test("merge_commit|squash|default_branch"))))' | jq -S .; }
+   settings() { gh api "repos/fireblade-engine/$1" --jq 'with_entries(select((.value | type == "boolean") or (.key | test("merge_commit|squash|default_|allowed_actions"))))' | jq -S .; }
    for part in "" /actions/permissions /actions/permissions/workflow /immutable-releases; do
      diff <(settings "swift-box3d$part") <(settings "swift-<library>$part")
    done
    diff <(gh label list --repo fireblade-engine/swift-box3d) <(gh label list --repo fireblade-engine/swift-<library>)
    ```
-6. Add the library-specific files from the table above. `Package.swift` starts with:
+6. Add the library-specific files from the table above, the generic scripts of an existing repo (`swift-box3d/Scripts`; with CMake `swift-sdl3/Scripts`), and a C layer in `csrc/` if Swift cannot import upstream's headers. `Package.swift` starts with:
    ```swift
    // BEGIN BINARIES (written by the shared-actions manifest writer; empty on main, filled at release tags)
    let binaries: [Target] = []
@@ -118,7 +118,7 @@ To reach them, the wrapper target uses a build-tool plugin of its own repo that 
    It passes `platforms: platforms.isEmpty ? nil : platforms, // SwiftPM rejects an empty list`, its targets are `binaries + [...]`, and the wrapper target depends on `binaries.map { .target(name: $0.name) }`.
 7. Open a pull request whose text starts with the warning that **merging it publishes the first release**. When `check / All checks passed` passes, the maintainer decides on the merge; the push to `main` then releases the first version.
 
-Renovate (the Mend app) is installed for every org repo. Because `renovate.json` exists from the start, Renovate skips onboarding.
+Renovate (the Mend app) is installed for every org repo.
 
 ## Building on another dependency repo
 
@@ -141,7 +141,7 @@ swift test
 git checkout Package.swift               # never commit a filled block
 ```
 
-To try a library in the engine before its first release, point the engine's manifest to the filled checkout with `.package(path: "../swift-<library>")`. On another computer the same commands build it there. They need `jq`, CMake and, on Windows, `llvm-lib`; GitHub's runners have them, the engine's own test machines do not have all of them. A released library needs none of them, because the archives are finished.
+To try a library in the engine before its first release, leave the blocks filled (skip the last line) and point the engine's manifest to the checkout with `.package(path: "../swift-<library>")`. The commands need `jq`, CMake and, on Windows, `llvm-lib`. A released library needs none of them, because its archives are finished.
 
 ## Changing the upstream pin
 
